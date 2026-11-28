@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Banknote } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
@@ -43,7 +42,6 @@ export default function PartnerFinancingPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Inbound"
         title="Financing Requests"
         description="Loan requests forwarded to your organization by Heabron CoopScore."
       />
@@ -72,7 +70,7 @@ export default function PartnerFinancingPage() {
 
       <DataTable
         loading={isLoading}
-        empty={<EmptyState icon={Banknote} title={status ? `No ${status} requests` : 'No requests yet'} description="When the admin team forwards a financing request to you, it'll show up here." />}
+        empty={<EmptyState title={status ? `No ${status} requests` : 'No requests yet'} description="When the admin team forwards a financing request to you, it'll show up here." />}
         onRowClick={(r) => navigate(`/partner/financing/${r.id}`)}
         columns={[
           { key: 'cooperative', label: 'Cooperative', render: (r) => (

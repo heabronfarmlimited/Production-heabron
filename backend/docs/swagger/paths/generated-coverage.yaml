@@ -919,135 +919,6 @@
     tags:
       - Agent — Change Requests
     summary: List
-    parameters:
-      - $ref: "#/components/parameters/PageParam"
-      - $ref: "#/components/parameters/PageSizeParam"
-      - name: search
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: farmerId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: cooperativeId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: agentId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: actorId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: state
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: lga
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: crop
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: season
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: tier
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - A
-            - B
-            - C
-            - D
-      - name: startDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: endDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: action
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 80
-      - name: entityType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: source
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: transactionType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 40
-      - name: unread
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - "true"
-            - "false"
-      - name: q
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: type
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - all
-            - farmer
-            - cooperative
     responses:
       "200":
         description: Success
@@ -1348,6 +1219,25 @@
           application/json:
             schema:
               $ref: "#/components/schemas/SuccessEnvelope"
+/admin/partners/{partnerId}/team:
+  get:
+    tags:
+      - Admin — Partners
+    summary: List partner team
+    parameters:
+      - name: partnerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
 /admin/farmers/{farmerId}/seasonal-yield:
   get:
     tags:
@@ -1461,135 +1351,6 @@
     tags:
       - Admin — Production
     summary: List
-    parameters:
-      - $ref: "#/components/parameters/PageParam"
-      - $ref: "#/components/parameters/PageSizeParam"
-      - name: search
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: farmerId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: cooperativeId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: agentId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: actorId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: state
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: lga
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: crop
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: season
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: tier
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - A
-            - B
-            - C
-            - D
-      - name: startDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: endDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: action
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 80
-      - name: entityType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: source
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: transactionType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 40
-      - name: unread
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - "true"
-            - "false"
-      - name: q
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: type
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - all
-            - farmer
-            - cooperative
     responses:
       "200":
         description: Success
@@ -1766,135 +1527,6 @@
     tags:
       - Admin — Change Requests
     summary: List
-    parameters:
-      - $ref: "#/components/parameters/PageParam"
-      - $ref: "#/components/parameters/PageSizeParam"
-      - name: search
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: farmerId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: cooperativeId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: agentId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: actorId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: state
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: lga
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: crop
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: season
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: tier
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - A
-            - B
-            - C
-            - D
-      - name: startDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: endDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: action
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 80
-      - name: entityType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: source
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: transactionType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 40
-      - name: unread
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - "true"
-            - "false"
-      - name: q
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: type
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - all
-            - farmer
-            - cooperative
     responses:
       "200":
         description: Success
@@ -1977,6 +1609,11 @@
         schema:
           type: string
           maxLength: 60
+      - name: voided
+        in: query
+        required: false
+        schema:
+          type: boolean
       - name: farmerId
         in: query
         required: false
@@ -2067,7 +1704,10 @@
         required: false
         schema:
           type: string
-          maxLength: 40
+          enum:
+            - credit
+            - debit
+            - settlement
       - name: unread
         in: query
         required: false
@@ -2118,6 +1758,11 @@
         schema:
           type: string
           maxLength: 60
+      - name: voided
+        in: query
+        required: false
+        schema:
+          type: boolean
       - name: farmerId
         in: query
         required: false
@@ -2208,7 +1853,10 @@
         required: false
         schema:
           type: string
-          maxLength: 40
+          enum:
+            - credit
+            - debit
+            - settlement
       - name: unread
         in: query
         required: false
@@ -2239,6 +1887,292 @@
           application/json:
             schema:
               $ref: "#/components/schemas/PaginatedEnvelope"
+/admin/audit/logins:
+  get:
+    tags:
+      - Admin — Audit
+    summary: Logins
+    parameters:
+      - $ref: "#/components/parameters/PageParam"
+      - $ref: "#/components/parameters/PageSizeParam"
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+      - name: voided
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: farmerId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: cooperativeId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: agentId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: actorId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: lga
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: crop
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: season
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+      - name: tier
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+      - name: startDate
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: endDate
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 80
+      - name: entityType
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+      - name: source
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+      - name: transactionType
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - credit
+            - debit
+            - settlement
+      - name: unread
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - "true"
+            - "false"
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - all
+            - farmer
+            - cooperative
+      - name: publicId
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+      - name: event
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - login_success
+            - login_failure
+            - logout
+            - password_change
+            - password_reset_requested
+            - password_reset_completed
+            - token_refresh
+            - session_expired
+            - otp_challenge
+            - otp_failure
+      - name: outcome
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+            - success
+            - failure
+      - name: country
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
+/admin/audit/users/{publicId}:
+  get:
+    tags:
+      - Admin — Audit
+    summary: User history
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/settings/loan-limits:
+  get:
+    tags:
+      - Admin — Settings
+    summary: Get loan settings
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
+  patch:
+    tags:
+      - Admin — Settings
+    summary: Update loan settings
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              settings:
+                type: object
+              reason:
+                type: string
+                maxLength: 500
+            required:
+              - settings
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/settings/input-costs:
+  put:
+    tags:
+      - Admin — Settings
+    summary: Upsert input cost
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              crop:
+                type: string
+                minLength: 2
+                maxLength: 80
+              state:
+                type: string
+                maxLength: 60
+                default: default
+              costPerAcreNgn:
+                type: number
+                maximum: 5000000
+              season:
+                type: string
+                maxLength: 40
+              source:
+                type: string
+                maxLength: 200
+            required:
+              - crop
+              - costPerAcreNgn
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
 /admin/notifications:
   get:
     tags:
@@ -2381,140 +2315,260 @@
           application/json:
             schema:
               $ref: "#/components/schemas/SuccessEnvelope"
+/admin/duplicates:
+  get:
+    tags:
+      - Admin — Duplicates
+    summary: List
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
+/admin/duplicates/{flagId}:
+  get:
+    tags:
+      - Admin — Duplicates
+    summary: Detail
+    parameters:
+      - name: flagId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/duplicates/{flagId}/resolve:
+  post:
+    tags:
+      - Admin — Duplicates
+    summary: Resolve
+    parameters:
+      - name: flagId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              resolution:
+                type: string
+                enum:
+                  - release
+                  - reject
+                  - override
+              note:
+                type: string
+                maxLength: 1000
+            required:
+              - resolution
+    responses:
+      "201":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/data-requests:
+  get:
+    tags:
+      - Admin — Data Requests
+    summary: List requests
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
+/admin/data-requests/{requestId}/candidates:
+  get:
+    tags:
+      - Admin — Data Requests
+    summary: Request candidates
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/data-requests/{requestId}/decision:
+  post:
+    tags:
+      - Admin — Data Requests
+    summary: Decide request
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              decision:
+                type: string
+                enum:
+                  - approve
+                  - decline
+              entityIds:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+                maxItems: 500
+              expiresAt:
+                type: string
+                format: date-time
+              note:
+                type: string
+                maxLength: 1000
+            required:
+              - decision
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+/admin/partners/{partnerId}/grants:
+  get:
+    tags:
+      - Admin — Partners
+    summary: List grants
+    parameters:
+      - name: partnerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
+  post:
+    tags:
+      - Admin — Partners
+    summary: Create grants
+    parameters:
+      - name: partnerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              scope:
+                type: string
+                enum:
+                  - farmer
+                  - cooperative
+              entityIds:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+                minItems: 1
+                maxItems: 500
+              expiresAt:
+                type: string
+                format: date-time
+            required:
+              - scope
+              - entityIds
+    responses:
+      "201":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+  delete:
+    tags:
+      - Admin — Partners
+    summary: Revoke grants
+    parameters:
+      - name: partnerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              scope:
+                type: string
+                enum:
+                  - farmer
+                  - cooperative
+              entityIds:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+                minItems: 1
+                maxItems: 500
+              reason:
+                type: string
+                maxLength: 500
+            required:
+              - scope
+              - entityIds
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
 /admin/consent:
   get:
     tags:
       - Admin — Consent
     summary: List consent
-    parameters:
-      - $ref: "#/components/parameters/PageParam"
-      - $ref: "#/components/parameters/PageSizeParam"
-      - name: search
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: status
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: farmerId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: cooperativeId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: agentId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: actorId
-        in: query
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: state
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: lga
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: crop
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: season
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: tier
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - A
-            - B
-            - C
-            - D
-      - name: startDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: endDate
-        in: query
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - name: action
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 80
-      - name: entityType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: source
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 60
-      - name: transactionType
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 40
-      - name: unread
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - "true"
-            - "false"
-      - name: q
-        in: query
-        required: false
-        schema:
-          type: string
-          maxLength: 120
-      - name: type
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-            - all
-            - farmer
-            - cooperative
     responses:
       "200":
         description: Success
@@ -2617,6 +2671,18 @@
           application/json:
             schema:
               $ref: "#/components/schemas/SuccessEnvelope"
+/partner/team:
+  get:
+    tags:
+      - Partner — Team
+    summary: List team
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
 /partner/uploads/{kind}:
   post:
     tags:
@@ -2666,6 +2732,77 @@
           application/json:
             schema:
               $ref: "#/components/schemas/SuccessEnvelope"
+/partner/data-requests:
+  post:
+    tags:
+      - Partner — Data Requests
+    summary: Create request
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              purpose:
+                type: string
+                minLength: 10
+                maxLength: 1000
+              scope:
+                type: string
+                enum:
+                  - farmer
+                  - cooperative
+                default: farmer
+              states:
+                type: array
+                items:
+                  type: string
+                  maxLength: 60
+                maxItems: 40
+              lgas:
+                type: array
+                items:
+                  type: string
+                  maxLength: 80
+                maxItems: 100
+              crops:
+                type: array
+                items:
+                  type: string
+                  maxLength: 60
+                maxItems: 40
+              minTier:
+                type: string
+                enum:
+                  - A
+                  - B
+                  - C
+                  - D
+              maxRecords:
+                type: integer
+                minimum: 1
+                maximum: 500
+            required:
+              - purpose
+    responses:
+      "201":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuccessEnvelope"
+  get:
+    tags:
+      - Partner — Data Requests
+    summary: List my requests
+    responses:
+      "200":
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaginatedEnvelope"
 /partner/field-agents:
   get:
     tags:

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 // FIXED — Send and ArrowRight were imported but never rendered.
-import { Banknote, Check, X, Forward, FileText } from 'lucide-react';
+import { Check, X, Forward, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -66,7 +66,7 @@ export default function FinancingPage() {
         <div className="flex items-center gap-2">
           <StatusPill status={r.status} />
           {r.status === 'approved' && r.forwarded_to_partner_id && !r.partner_decision && (
-            <span className="text-[10px] uppercase tracking-wide text-smoke">Awaiting partner</span>
+            <span className="text-meta text-slate-500">Awaiting partner</span>
           )}
         </div>
       ),
@@ -94,7 +94,6 @@ export default function FinancingPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Capital flows"
         title="Financing Requests"
         description="Approve or reject requests submitted by field agents. You can also forward them to partner lenders."
       />
@@ -124,7 +123,6 @@ export default function FinancingPage() {
         onRowClick={(r) => navigate(`/admin/financing/${r.id}`)}
         empty={
           <EmptyState
-            icon={Banknote}
             title={`No ${status} requests`}
             description="Field agents submit financing requests from the mobile app."
           />
@@ -211,7 +209,7 @@ function FinancingDecisionModal({ request, onClose }) {
       }
     >
       <div className="grid grid-cols-2 gap-4 text-sm mb-6">
-        <div><span className="label">Requested</span><p className="font-display text-xl font-semibold">{formatNaira(request.loan_amount)}</p></div>
+        <div><span className="label">Requested</span><p className="text-lead font-semibold">{formatNaira(request.loan_amount)}</p></div>
         {/* FIXED — only replaced the FIRST underscore, so 'all_year' rendered
             as "All year" but a multi-word value kept its separators. */}
         <div><span className="label">Season</span><p>{SEASON_LABELS[request.season] || humanize(request.season) || '—'}</p></div>

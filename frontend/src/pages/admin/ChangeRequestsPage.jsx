@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, X, GitPullRequest, ArrowRight } from 'lucide-react';
+import { Check, X, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -133,7 +133,6 @@ export default function ChangeRequestsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Review"
         title="Change Requests"
         description="Edits field agents have asked for on verified records. Approving one writes it to the record."
       />
@@ -172,7 +171,6 @@ export default function ChangeRequestsPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={GitPullRequest}
             title={`No ${status || ''} change requests`.replace('  ', ' ')}
             description="When a field agent asks to correct a verified record, it appears here for approval."
           />
@@ -268,7 +266,7 @@ function ChangeRequestModal({ request, onClose, onDecide, submitting }) {
 
         {request.reason && (
           <Card padded>
-            <p className="eyebrow mb-1">Agent&rsquo;s reason</p>
+            <p className="section-title mb-1">Agent&rsquo;s reason</p>
             <p className="text-sm text-ink">{request.reason}</p>
           </Card>
         )}
@@ -279,7 +277,7 @@ function ChangeRequestModal({ request, onClose, onDecide, submitting }) {
             proposed one — a list of proposed values alone asks an admin to
             approve a change they cannot see the effect of. */}
         <div>
-          <p className="eyebrow mb-2">Proposed changes</p>
+          <p className="section-title mb-2">Proposed changes</p>
           {keys.length === 0 ? (
             <p className="text-sm text-smoke">This request carries no field changes.</p>
           ) : (
@@ -327,7 +325,7 @@ function ChangeRequestModal({ request, onClose, onDecide, submitting }) {
 
         {(request.review_notes || request.review_note) && !isPending && (
           <Card padded>
-            <p className="eyebrow mb-1">Review notes</p>
+            <p className="section-title mb-1">Review notes</p>
             <p className="text-sm text-ink">{request.review_notes || request.review_note}</p>
           </Card>
         )}

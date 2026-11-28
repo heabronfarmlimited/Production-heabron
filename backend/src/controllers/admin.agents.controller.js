@@ -7,6 +7,7 @@ const { logActivity } = require('../utils/activity');
 const email = require('../services/email');
 const { containsPattern } = require('../utils/search');
 const logger = require('../utils/logger');
+const { assignProfilePublicId } = require('../services/public-id');
 
 async function listApplications(req, res) {
   const sb = supabaseAdmin();
@@ -142,6 +143,18 @@ async function decideApplication(req, res) {
     );
   }
 
+  // The agent's public ID — HB-FA-NAS-0042 — allocated here and nowhere
+  // else, because this is the moment the account becomes real. Allocating it
+  // at application would spend a number on an applicant who is then
+  // rejected, and the counter never goes backwards.
+  let publicId = null;
+  if (approved) {
+    publicId = await assignProfilePublicId(sb, app.user_id, {
+      role: 'field_agent',
+      state: app.state,
+    });
+  }
+
   try {
     const { error: notifyErr } = await sb.from('notifications').insert({
       user_id: app.user_id,
@@ -165,7 +178,7 @@ async function decideApplication(req, res) {
   }
 
   await logActivity({ actor: req.user, action: `agent_${decision}d`, entityType: 'agent_application', entityId: app.id, req });
-  return ok(res, { decision });
+  return ok(res, { decision, ...(publicId ? { publicId } : {}) });
 }
 
 async function listAgents(req, res) {

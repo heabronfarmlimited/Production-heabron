@@ -82,6 +82,8 @@ test('every list endpoint is pinned to the labels of the column it filters', () 
     consent: 'consent_status',
     settlements: 'settlement_status',
     transactions: 'transaction_status',
+    dataRequests: 'partner_data_request_status',
+    duplicates: 'duplicate_flag_status',
   };
   assert.deepEqual(Object.keys(v.listQueries).sort(), Object.keys(expected).sort());
 
@@ -200,6 +202,8 @@ const MUST_BE_PINNED = {
     '/settlements': 'settlements',
     '/cash-purchases': 'transactions',
     '/consent': 'consent',
+    '/data-requests': 'dataRequests',
+    '/duplicates': 'duplicates',
   },
   'agent.routes.js': {
     '/productions': 'productions',
@@ -256,6 +260,8 @@ test('no controller reads a status filter without a route pinned for it', () => 
     'financing.controller.js',
     'productions.controller.js',
     'wallet.controller.js',
+    'dataAccess.controller.js',
+    'duplicates.controller.js',
   ];
   assert.deepEqual(
     reading.sort(),

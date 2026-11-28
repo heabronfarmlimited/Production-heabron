@@ -157,7 +157,6 @@ export default function ConsentPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Compliance"
         title="Data Consent Register"
         description="Every consent on record, with the signature and recorded statement behind it. Withdrawals take effect immediately."
       />
@@ -220,7 +219,6 @@ export default function ConsentPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={FileSignature}
             title="No consent records"
             description="Consent captured by field agents during onboarding appears here."
           />
@@ -370,7 +368,7 @@ function ConsentModal({ consentId, onClose, onWithdraw, submitting }) {
               audit trail — the register has to show which questions were put
               and how each was answered. */}
           <div>
-            <p className="eyebrow mb-2">Responses</p>
+            <p className="section-title mb-2">Responses</p>
             {Object.keys(items).length === 0 ? (
               <p className="text-sm text-smoke">No itemised responses on this record.</p>
             ) : (
@@ -397,7 +395,7 @@ function ConsentModal({ consentId, onClose, onWithdraw, submitting }) {
           {/* The evidence. These URLs expire in five minutes, which is why
               they are fetched with the record rather than held in a list. */}
           <div>
-            <p className="eyebrow mb-2">Evidence</p>
+            <p className="section-title mb-2">Evidence</p>
             <div className="space-y-3">
               {consent.evidence?.signatureUrl ? (
                 <div>

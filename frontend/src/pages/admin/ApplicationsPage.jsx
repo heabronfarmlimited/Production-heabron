@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, X, FileCheck, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Check, X, ShieldCheck, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -99,7 +99,6 @@ export default function ApplicationsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Onboarding"
         title="Field Agent Applications"
         description="Review and decide on field agent KYC submissions."
       />
@@ -128,7 +127,6 @@ export default function ApplicationsPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={FileCheck}
             title={`No ${status} applications`}
             description="Applications from new field agents will appear here."
           />
@@ -231,7 +229,7 @@ function ApplicationModal({ application, onClose, onDecide, submitting }) {
 function Detail({ label, value }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-wider text-smoke font-semibold">{label}</dt>
+      <dt className="text-meta font-medium text-slate-500">{label}</dt>
       <dd className="text-sm text-ink mt-1">{value || '—'}</dd>
     </div>
   );

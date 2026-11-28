@@ -52,9 +52,16 @@ export function sumAmounts(rows, pick) {
 /** 'all_year' -> 'All year'. Used for seasons, statuses and other snake enums. */
 export function humanize(s) {
   if (s === null || s === undefined || s === '') return '';
-  return String(s)
-    .replace(/_/g, ' ')
-    .replace(/^\w/, (c) => c.toUpperCase());
+  return (
+    String(s)
+      // Dots as well as underscores. Action names are written both ways
+      // across the codebase — `agent_approved` and `farmer.update` — and the
+      // audit log is where both end up on one screen, reading as
+      // "Farmer.update" next to "Agent approved".
+      .replace(/[._]+/g, ' ')
+      .trim()
+      .replace(/^\w/, (c) => c.toUpperCase())
+  );
 }
 
 // FIXED — dates were rendered with the host locale ('en-NG' falls back to the

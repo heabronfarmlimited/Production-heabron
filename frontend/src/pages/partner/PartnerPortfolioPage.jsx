@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { PieChart as PieIcon, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, MetricCard, TierPill, Skeleton, EmptyState } from '@/components/ui/Card';
@@ -39,7 +39,6 @@ export default function PartnerPortfolioPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Portfolio monitoring"
         title="Your financed borrowers"
         description="Every cooperative your organization has financed, with current credit scores and exposure."
       />
@@ -57,13 +56,12 @@ export default function PartnerPortfolioPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <Card>
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <p className="eyebrow">Risk profile</p>
-              <h3 className="font-display text-xl font-semibold">By tier</h3>
-            </div>
-            <PieIcon className="size-5 text-smoke" />
-          </div>
+          {/*
+            * One heading, not a label over a heading. "Risk profile / By
+            * tier" was two lines saying one thing, and the decorative icon
+            * beside it said nothing at all.
+            */}
+          <h3 className="mb-6 text-lead font-semibold text-ink">Your borrowers by grade</h3>
           {tierData.length === 0 || tierData.every((d) => d.value === 0) ? (
             <p className="text-sm text-smoke py-12 text-center">No financed cooperatives yet.</p>
           ) : (
@@ -79,7 +77,7 @@ export default function PartnerPortfolioPage() {
                 {tierData.map((d) => (
                   <div key={d.tier} className="flex items-center justify-between">
                     <TierPill tier={d.tier} />
-                    <span className="font-display text-xl font-semibold tabular">{d.value}</span>
+                    <span className="text-lead font-semibold tabular">{d.value}</span>
                   </div>
                 ))}
               </div>
@@ -88,8 +86,8 @@ export default function PartnerPortfolioPage() {
         </Card>
 
         <Card>
-          <p className="eyebrow mb-1">Geography</p>
-          <h3 className="font-display text-xl font-semibold mb-5">By state (NGN exposure)</h3>
+          <p className="section-title mb-1">Geography</p>
+          <h3 className="text-lead font-semibold mb-5">By state (NGN exposure)</h3>
           {stateData.length === 0 ? (
             <p className="text-sm text-smoke py-12 text-center">No data yet.</p>
           ) : (
@@ -120,7 +118,6 @@ export default function PartnerPortfolioPage() {
         loading={false}
         empty={
           <EmptyState
-            icon={PieIcon}
             title="No cooperatives financed yet"
             description="Cooperatives appear here once you approve a financing request forwarded to you."
           />

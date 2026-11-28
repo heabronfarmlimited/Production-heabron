@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Building2, KeyRound, Pause, Play, Mail, Search } from 'lucide-react';
+import { Plus, KeyRound, Pause, Play, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, EmptyState, StatusPill } from '@/components/ui/Card';
+import { Card, Code, EmptyState, StatusPill } from '@/components/ui/Card';
+import { FilterBar, SearchField } from '@/components/ui/FilterBar';
 import { Button } from '@/components/ui/Button';
-import { Field, Input } from '@/components/ui/Input';
+import { Field, Input, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatDate } from '@/lib/utils';
+import { PARTNER_TYPE_LABELS, ORG_ROLE_LABELS, DECISION_ROLE_LABELS } from '@/lib/brand';
 
 const PAGE_SIZE = 20;
 
@@ -111,7 +113,6 @@ export default function PartnersPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Capital partners"
         title="Lenders & Investors"
         description="Partner organizations with access to the credit-bureau portal."
         actions={
@@ -121,20 +122,13 @@ export default function PartnersPage() {
         }
       />
 
-      <Card padded={false} className="mb-4">
-        <div className="flex items-center gap-3 p-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-smoke" />
-            <Input
-              placeholder="Search partner name…"
-              aria-label="Search partners by organization name"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="pl-10"
-            />
-          </div>
-        </div>
-      </Card>
+      <FilterBar>
+        <SearchField
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Search organisations by name"
+        />
+      </FilterBar>
 
       {isError && (
         <Card padded className="mb-4 border-red-200 bg-red-50/60">
@@ -150,7 +144,6 @@ export default function PartnersPage() {
         rows={data?.data}
         onRowClick={(r) => navigate(`/admin/partners/${r.id}`)}
         empty={<EmptyState
-          icon={Building2}
           title="No partners yet"
           description="Create a partner organization to grant it access to the credit-bureau portal."
           action={<Button onClick={() => setCreateOpen(true)}><Plus className="size-4" /> Add your first partner</Button>}
@@ -190,11 +183,19 @@ function CreatePartnerModal({ onClose, onCreated }) {
   const [form, setForm] = useState({
     organizationName: '',
     organizationEmail: '',
+    orgType: '',
+    orgRole: 'org_admin',
     contactName: '',
     contactPhone: '',
     state: '',
     address: '',
     logoUrl: '',
+    legalName: '',
+    cacNumber: '',
+    regulatorLicence: '',
+    licenceExpiresOn: '',
+    agreementStartsOn: '',
+    agreementEndsOn: '',
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -219,14 +220,22 @@ function CreatePartnerModal({ onClose, onCreated }) {
     }
   }
 
-  // Only organizationName + organizationEmail are required by the validator;
-  // the rest are optional and must be omitted rather than sent as ''.
-  const canSubmit = form.organizationName.trim().length >= 2 && /\S+@\S+\.\S+/.test(form.organizationEmail);
+  // Name, email and type are required by the validator; the rest are
+  // optional and must be omitted rather than sent as ''.
+  //
+  // The type is required because it cannot be set later: it is printed into
+  // the public ID of every user this organisation will ever have, and those
+  // are immutable. An insurer onboarded without one would have a whole team
+  // numbered HB-FI.
+  const canSubmit =
+    form.organizationName.trim().length >= 2 &&
+    /\S+@\S+\.\S+/.test(form.organizationEmail) &&
+    form.orgType !== '';
 
   async function submit(e) {
     e?.preventDefault?.();
     if (!canSubmit) {
-      toast.error('An organization name and a valid email are required');
+      toast.error('A name, a valid email and an organisation type are required');
       return;
     }
     setBusy(true);
@@ -256,11 +265,27 @@ function CreatePartnerModal({ onClose, onCreated }) {
         description="A welcome email with sign-in credentials has been sent."
         footer={<Button onClick={onClose}>Done</Button>}
       >
-        <Card className="bg-forest-50 border-forest-200">
-          <p className="font-display text-base font-semibold text-forest-900">{result.partner?.organization_name}</p>
-          <p className="text-sm text-forest-700">{result.partner?.organization_email}</p>
-          <p className="text-xs text-smoke mt-3">
-            The partner has been emailed their temporary password. They&apos;ll be required to change it on first sign-in.
+        <Card>
+          <p className="text-lead font-semibold text-ink">{result.partner?.organization_name}</p>
+          <p className="mt-0.5 text-base text-slate-600">{result.partner?.organization_email}</p>
+          <dl className="mt-4 space-y-2 border-t border-slate-200 pt-4">
+            <div className="flex justify-between gap-3 text-base">
+              <dt className="text-slate-500">Type</dt>
+              <dd className="text-ink">{PARTNER_TYPE_LABELS[result.partner?.org_type] || '—'}</dd>
+            </div>
+            <div className="flex justify-between gap-3 text-base">
+              <dt className="text-slate-500">Organisation number</dt>
+              <dd className="text-ink">{result.partner?.org_number ?? '—'}</dd>
+            </div>
+            <div className="flex justify-between gap-3 text-base">
+              <dt className="text-slate-500">First user</dt>
+              <dd>{result.publicId ? <Code value={result.publicId} /> : <span className="text-slate-400">ID not allocated</span>}</dd>
+            </div>
+          </dl>
+          <p className="mt-4 text-base text-slate-600">
+            {result.credentialsEmailError
+              ? 'The password email did not go out. Use “Reset password” on this partner before telling them to sign in.'
+              : 'They have been emailed a temporary password, and must change it on first sign-in.'}
           </p>
         </Card>
       </Modal>
@@ -283,16 +308,50 @@ function CreatePartnerModal({ onClose, onCreated }) {
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Organization name" required>
-          <Input value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} placeholder="Acme Microfinance Bank" required />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Organization email" required hint="The auto-generated password is emailed here.">
-            <Input type="email" value={form.organizationEmail} onChange={(e) => set('organizationEmail', e.target.value)} placeholder="ops@acme.com" required />
+      <form onSubmit={submit} className="space-y-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <Field label="Organisation name" required>
+              <Input value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} placeholder="Sterling Agri Finance" required />
+            </Field>
+          </div>
+          {/*
+            * The type decides everything downstream: which portal this
+            * organisation sees, which menu, and the prefix on every public
+            * ID its people will hold. It cannot be changed afterwards, so
+            * it is asked for here rather than left to be filled in later.
+            */}
+          <Field label="Type of organisation" required hint="Cannot be changed later.">
+            <Select value={form.orgType} onChange={(e) => set('orgType', e.target.value)} required>
+              <option value="">Choose one</option>
+              {Object.entries(PARTNER_TYPE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label="What the first account can do"
+            hint={
+              form.orgRole === 'org_admin'
+                ? 'They can also add nothing themselves — Heabron adds the rest of the team.'
+                : 'Nobody at this organisation will be able to maintain its details.'
+            }
+          >
+            <Select value={form.orgRole} onChange={(e) => set('orgRole', e.target.value)}>
+              {Object.entries(ORG_ROLE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {value === 'decision' && form.orgType
+                    ? `${label} (${DECISION_ROLE_LABELS[form.orgType] || label})`
+                    : label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Login email" required hint="The temporary password goes here.">
+            <Input type="email" value={form.organizationEmail} onChange={(e) => set('organizationEmail', e.target.value)} placeholder="ops@sterlingagri.ng" required />
           </Field>
           <Field label="Contact name">
-            <Input value={form.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Adaeze Nwosu" />
+            <Input value={form.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Grace Umeh" />
           </Field>
           <Field label="Contact phone">
             <Input value={form.contactPhone} onChange={(e) => set('contactPhone', e.target.value)} placeholder="+234…" />
@@ -300,10 +359,45 @@ function CreatePartnerModal({ onClose, onCreated }) {
           <Field label="State">
             <Input value={form.state} onChange={(e) => set('state', e.target.value)} placeholder="Lagos" />
           </Field>
+          <div className="sm:col-span-2">
+            <Field label="Address">
+              <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
+            </Field>
+          </div>
         </div>
-        <Field label="Address">
-          <Input value={form.address} onChange={(e) => set('address', e.target.value)} />
-        </Field>
+
+        {/*
+          * Registration. All optional: Heabron sometimes opens an account
+          * before the paperwork lands, and a record that says "not recorded"
+          * beats a blocked onboarding. The organisation page shows which are
+          * missing.
+          */}
+        <div>
+          <p className="text-base font-medium text-ink">Registration</p>
+          <p className="mt-0.5 text-meta text-slate-500">
+            Fill in what you have. The rest can be added later.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Registered name" hint="If it differs from the trading name.">
+              <Input value={form.legalName} onChange={(e) => set('legalName', e.target.value)} />
+            </Field>
+            <Field label="CAC registration number">
+              <Input value={form.cacNumber} onChange={(e) => set('cacNumber', e.target.value)} placeholder="RC-…" />
+            </Field>
+            <Field label="Regulator licence">
+              <Input value={form.regulatorLicence} onChange={(e) => set('regulatorLicence', e.target.value)} placeholder="CBN/MFB/…" />
+            </Field>
+            <Field label="Licence expires">
+              <Input type="date" value={form.licenceExpiresOn} onChange={(e) => set('licenceExpiresOn', e.target.value)} />
+            </Field>
+            <Field label="Agreement starts">
+              <Input type="date" value={form.agreementStartsOn} onChange={(e) => set('agreementStartsOn', e.target.value)} />
+            </Field>
+            <Field label="Agreement ends" hint="Leave empty if open-ended.">
+              <Input type="date" value={form.agreementEndsOn} onChange={(e) => set('agreementEndsOn', e.target.value)} />
+            </Field>
+          </div>
+        </div>
         <Field label="Logo">
           <div className="flex items-center gap-3">
             {form.logoUrl && (

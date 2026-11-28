@@ -7,6 +7,7 @@ const { ok, created, badRequest, unauthorized, notFound, conflict, serverError }
 const email = require('../services/email');
 const { logActivity } = require('../utils/activity');
 const logger = require('../utils/logger');
+const { recordAuthEvent } = require('../services/audit');
 const { ADMIN_ROLES } = require('../middleware/auth');
 
 
@@ -37,6 +38,9 @@ function buildAuthPayload(profile, role, partnerId) {
       role: role || 'field_agent',
       partnerId: partnerId || null,
       status: profile.status,
+      // Shown in the portal header under the user's name, e.g.
+      // "HB-FA-NAS-0042 · Field Agent".
+      publicId: profile.public_id || null,
       mustChangePassword: profile.must_change_password,
       avatarUrl: profile.avatar_url,
     },
@@ -411,6 +415,25 @@ async function login(req, res) {
       }
     }
 
+    /**
+     * The event that was never recorded.
+     *
+     * Until now a failed sign-in left no trace anywhere in this system:
+     * someone trying passwords against an administrator's account was
+     * invisible. It is recorded with the REAL reason from the provider —
+     * "email not confirmed", "account suspended" — even though the response
+     * to the caller stays the deliberately vague "Invalid email or
+     * password", because telling an attacker which half they got right is
+     * the thing the vague message exists to avoid.
+     */
+    await recordAuthEvent({
+      event: 'login_failure',
+      succeeded: false,
+      req,
+      email: emailAddr,
+      reason: error.message || 'Invalid credentials',
+    });
+
     return unauthorized(res, 'Invalid email or password');
   }
 
@@ -426,7 +449,11 @@ async function finishLogin(req, res, sb, userId) {
   const { data: profile } = await sb.from('profiles').select('*').eq('user_id', userId).maybeSingle();
   if (!profile) return unauthorized(res, 'Profile missing — contact support');
 
-  const { data: roleRow } = await sb.from('user_roles').select('role, partner_id').eq('user_id', userId).maybeSingle();
+  const { data: roleRow } = await sb
+    .from('user_roles')
+    .select('role, partner_id, org_role')
+    .eq('user_id', userId)
+    .maybeSingle();
 
   await sb.from('profiles').update({ last_login_at: new Date().toISOString() }).eq('user_id', userId);
 
@@ -435,11 +462,47 @@ async function finishLogin(req, res, sb, userId) {
   // For partners, attach the partner organization details
   let partner = null;
   if (roleRow?.partner_id) {
-    const { data: p } = await sb.from('partners').select('id, organization_name, logo_url, status').eq('id', roleRow.partner_id).maybeSingle();
-    partner = p ? { id: p.id, organizationName: p.organization_name, logoUrl: p.logo_url, status: p.status } : null;
+    const { data: p } = await sb
+      .from('partners')
+      .select('id, organization_name, logo_url, status, org_type')
+      .eq('id', roleRow.partner_id)
+      .maybeSingle();
+    partner = p
+      ? {
+          id: p.id,
+          organizationName: p.organization_name,
+          logoUrl: p.logo_url,
+          status: p.status,
+          // Decides which portal this organisation sees. Null for the
+          // organisations that predate partner types; the client falls back
+          // to the lender menu they have been using rather than showing an
+          // empty sidebar.
+          orgType: p.org_type || null,
+          orgRole: roleRow.org_role || null,
+        }
+      : null;
   }
 
   await logActivity({ actor: { userId, role: roleRow?.role }, action: 'login', entityType: 'user', entityId: userId, req });
+
+  // Awaited, not fired and forgotten: this runs on Vercel, where the lambda
+  // is frozen as soon as the response is sent, so an un-awaited insert is
+  // simply discarded — and the events lost would be the ones under load.
+  await recordAuthEvent({
+    event: 'login_success',
+    succeeded: true,
+    req,
+    user: {
+      userId,
+      publicId: profile.public_id,
+      fullName: profile.full_name,
+      role: roleRow?.role,
+    },
+    email: profile.email,
+    organization: partner
+      ? { id: partner.id, name: partner.organizationName, type: partner.orgType || null }
+      : null,
+  });
 
   return ok(res, { ...tokens, partner });
 }
@@ -545,6 +608,12 @@ async function refresh(req, res) {
 // ============================================================================
 async function logout(req, res) {
   await logActivity({ actor: { userId: req.user?.userId, role: req.user?.role }, action: 'logout', entityType: 'user', entityId: req.user?.userId, req });
+  await recordAuthEvent({
+    event: 'logout',
+    succeeded: true,
+    req,
+    user: { userId: req.user?.userId, publicId: req.user?.publicId, role: req.user?.role },
+  });
   return ok(res, { loggedOut: true });
 }
 
@@ -623,10 +692,29 @@ async function changePassword(req, res) {
     email: req.user.email,
     password: currentPassword,
   });
-  if (signErr) return badRequest(res, 'Current password is incorrect');
+  if (signErr) {
+    // A wrong current password is an authentication failure like any other,
+    // and the one an account takeover attempt would produce from inside a
+    // stolen session.
+    await recordAuthEvent({
+      event: 'login_failure',
+      succeeded: false,
+      req,
+      user: { userId: req.user?.userId, publicId: req.user?.publicId, role: req.user?.role },
+      reason: 'Wrong current password on a password change',
+    });
+    return badRequest(res, 'Current password is incorrect');
+  }
   await sb.auth.admin.updateUserById(req.user.userId, { password: newPassword });
   await sb.from('profiles').update({ must_change_password: false }).eq('user_id', req.user.userId);
   await logActivity({ actor: { userId: req.user.userId, role: req.user.role }, action: 'password_changed', entityType: 'user', entityId: req.user.userId, req });
+  await recordAuthEvent({
+    event: 'password_change',
+    succeeded: true,
+    req,
+    user: { userId: req.user?.userId, publicId: req.user?.publicId, role: req.user?.role },
+  });
+
   return ok(res, { changed: true });
 }
 
@@ -636,7 +724,11 @@ async function changePassword(req, res) {
 async function me(req, res) {
   const sb = supabaseAdmin();
   const { data: profile } = await sb.from('profiles').select('*').eq('user_id', req.user.userId).maybeSingle();
-  const { data: roleRow } = await sb.from('user_roles').select('role, partner_id').eq('user_id', req.user.userId).maybeSingle();
+  const { data: roleRow } = await sb
+    .from('user_roles')
+    .select('role, partner_id, org_role')
+    .eq('user_id', req.user.userId)
+    .maybeSingle();
 
   let application = null;
   let partner = null;
@@ -646,7 +738,12 @@ async function me(req, res) {
   }
   if (roleRow?.partner_id) {
     const { data } = await sb.from('partners').select('*').eq('id', roleRow.partner_id).maybeSingle();
-    partner = data;
+    // org_role lives on the membership, not the organisation, but the client
+    // reads both off one object to decide which menu and which screens this
+    // user gets. Omitting it here was a reload bug waiting to happen: login
+    // returned it, /auth/me did not, so a refresh silently widened or
+    // narrowed the sidebar until the next sign-in.
+    partner = data ? { ...data, org_role: roleRow.org_role || null } : null;
   }
 
   return ok(res, {

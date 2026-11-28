@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 // FIXED — Trash2 was imported but never rendered (there is no delete action).
-import { CheckCheck, Bell } from 'lucide-react';
+import { CheckCheck } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
@@ -50,7 +50,6 @@ export default function NotificationsPage({ audience = 'admin' }) {
   return (
     <>
       <PageHeader
-        eyebrow="Inbox"
         title="Notifications"
         description="Updates from across the platform."
         actions={
@@ -77,7 +76,7 @@ export default function NotificationsPage({ audience = 'admin' }) {
         <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : rows.length === 0 ? (
         <Card padded>
-          <EmptyState icon={Bell} title="You're all caught up" description="New notifications will appear here." />
+          <EmptyState title="You're all caught up" description="New notifications will appear here." />
         </Card>
       ) : (
         <Card>
@@ -103,7 +102,7 @@ export default function NotificationsPage({ audience = 'admin' }) {
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold">{n.title || 'Notification'}</p>
                   {n.message && <p className="text-sm text-smoke">{n.message}</p>}
-                  <p className="text-[11px] text-smoke mt-1">{relativeTime(n.created_at)}</p>
+                  <p className="text-meta text-smoke mt-1">{relativeTime(n.created_at)}</p>
                 </div>
                 {!n.is_read && (
                   <Button

@@ -191,10 +191,12 @@ test('final: scores are truncated, never rounded up (spec 4.1)', () => {
 
 // ───────────────────────────────────────────── Section 5 — Tier bands
 
-test('tiers: band boundaries (spec section 5 and 8)', () => {
+test('tiers: band boundaries (loan recommendation document)', () => {
+  // A moved from 90 to 95 — it is the only grade that unlocks the full land
+  // ceiling and a 2x step-up on the new limit, so 90 is now Tier B.
   const cases = [
-    [100, 'A'], [95, 'A'], [90, 'A'],
-    [89.9, 'B'], [87, 'B'], [85, 'B'],
+    [100, 'A'], [95, 'A'],
+    [94.9, 'B'], [90, 'B'], [87, 'B'], [85, 'B'],
     [84.9, 'C'], [80, 'C'], [75, 'C'],
     [74.9, 'D'], [50, 'D'], [0, 'D'],
   ];
@@ -274,10 +276,12 @@ test('cooperative: a member with no score does not poison the average', () => {
 
 // ───────────────────────────────────────────── Model identity
 
-test('model: the engine reports v3.0 and the specification tier bands', () => {
+test('model: the engine reports v3.0 and the current tier bands', () => {
   assert.equal(engine.MODEL_VERSION, 'v3.0');
   assert.equal(engine.SCORE_MAX, 100);
-  assert.deepEqual(engine.TIER_THRESHOLDS, { A: 90, B: 85, C: 75 });
+  // One place decides both the badge a lender sees and how much money the
+  // limit allows, so the numbers are pinned here rather than inferred.
+  assert.deepEqual(engine.TIER_THRESHOLDS, { A: 95, B: 85, C: 75 });
 });
 
 test('repayment: paying nothing on an overdue loan is still penalised', () => {

@@ -1,6 +1,7 @@
 'use strict';
 
 const logger = require('./logger');
+const { partnerCanSee } = require('../services/partner-access');
 const { ADMIN_ROLES, PARTNER_ROLES } = require('../middleware/auth');
 
 /**
@@ -55,47 +56,36 @@ async function assertCooperativeAccess(sb, cooperativeId, user, columns = BASE_C
 }
 
 /**
- * The cooperative + farmer ids a partner organisation may see: those named in,
- * or whose cooperative was named in, a financing request forwarded to them.
+ * Whether a partner may read one record's full file.
  *
- * Used to scope the credit reports, which `partner.routes.js` documents as
- * "partner-scoped (enforced in credit.controller.js)" but which enforced
- * nothing — any partner could pull any farmer's full credit file.
+ * Delegates to services/partner-access, which is the single definition of a
+ * partner's scope: records an administrator has granted them, plus records
+ * they are financing. This file used to carry a third, narrower copy of that
+ * logic, and the three disagreed — the browse list showed one set, search
+ * showed another, and the credit report a third.
+ *
+ * ONE RULE CHANGED HERE, DELIBERATELY.
+ *
+ * `partnerMaySeeFarmer` used to return true for ANY farmer belonging to a
+ * cooperative the partner could see. So a lender with a single
+ * cooperative-level loan could pull the complete credit file — score,
+ * repayment history, farm location, production record — of every member of
+ * that cooperative, including members the administrator never disclosed and
+ * members whose consent does not permit third-party sharing.
+ *
+ * Cooperative visibility no longer cascades to its members. A member is
+ * visible when they were granted or when they are the named borrower. The
+ * cooperative credit report still carries its member summary, because that
+ * is the cooperative's own aggregate standing and is what a lender assessing
+ * a cooperative loan actually needs.
  */
-async function partnerVisibleScope(sb, partnerId) {
-  const scope = { coopIds: new Set(), farmerIds: new Set() };
-  if (!partnerId) return scope;
-
-  const { data, error } = await sb
-    .from('financing_requests')
-    .select('cooperative_id, farmer_id')
-    .eq('forwarded_to_partner_id', partnerId);
-  if (error) {
-    logger.error({ err: error.message, code: error.code, partnerId }, 'partner scope lookup failed');
-    return scope;
-  }
-  for (const r of data || []) {
-    if (r.cooperative_id) scope.coopIds.add(r.cooperative_id);
-    if (r.farmer_id) scope.farmerIds.add(r.farmer_id);
-  }
-  return scope;
-}
-
-/** True when this partner may read the given farmer's credit file. */
 async function partnerMaySeeFarmer(sb, partnerId, farmerId) {
-  const { coopIds, farmerIds } = await partnerVisibleScope(sb, partnerId);
-  if (farmerIds.has(farmerId)) return true;
-  if (coopIds.size === 0) return false;
-
-  const { data, error } = await sb.from('farmers').select('cooperative_id').eq('id', farmerId).maybeSingle();
-  if (error || !data) return false;
-  return data.cooperative_id ? coopIds.has(data.cooperative_id) : false;
+  return partnerCanSee(sb, partnerId, 'farmer', farmerId);
 }
 
 /** True when this partner may read the given cooperative's credit file. */
 async function partnerMaySeeCooperative(sb, partnerId, cooperativeId) {
-  const { coopIds } = await partnerVisibleScope(sb, partnerId);
-  return coopIds.has(cooperativeId);
+  return partnerCanSee(sb, partnerId, 'cooperative', cooperativeId);
 }
 
 const isAdmin = (user) => ADMIN_ROLES.includes(user?.role);
@@ -104,7 +94,6 @@ const isPartner = (user) => PARTNER_ROLES.includes(user?.role);
 module.exports = {
   assertFarmerAccess,
   assertCooperativeAccess,
-  partnerVisibleScope,
   partnerMaySeeFarmer,
   partnerMaySeeCooperative,
   isAdmin,

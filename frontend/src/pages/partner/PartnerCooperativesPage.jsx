@@ -41,7 +41,6 @@ export default function PartnerCooperativesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Borrower network"
         title="All cooperatives"
         description="Browse every cooperative in the network — including those not yet sent to you — and open a full credit report."
       />
@@ -90,7 +89,6 @@ export default function PartnerCooperativesPage() {
         </div>
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={Users}
           title="No cooperatives found"
           description={term || agentId ? 'Try a different search or field-agent filter.' : 'Cooperatives appear here once field agents register them.'}
         />
@@ -105,7 +103,7 @@ export default function PartnerCooperativesPage() {
                   </div>
                   <TierPill tier={c.cooperative_tier} />
                 </div>
-                <h3 className="font-display text-lg font-semibold text-ink mt-3 leading-snug">{c.name}</h3>
+                <h3 className="text-lead font-semibold text-ink mt-3 leading-snug">{c.name}</h3>
                 <p className="text-xs text-smoke flex items-center gap-1 mt-1">
                   <MapPin className="size-3" /> {[c.lga, c.state].filter(Boolean).join(', ') || '—'}
                 </p>

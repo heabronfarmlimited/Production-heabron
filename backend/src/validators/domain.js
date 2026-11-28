@@ -489,10 +489,39 @@ const createPartner = Joi.object({
   contactName: Joi.string().max(120).optional(),
   website: Joi.string().uri().optional(),
   taxId: Joi.string().max(60).optional(),
+
+  // What kind of organisation this is. REQUIRED on creation, though the
+  // column is nullable: the nullable column exists for the organisations
+  // onboarded before types did, and nothing new should join them. The type
+  // chooses the portal, the menu and the ID prefix, and none of those can be
+  // guessed later from the name.
+  orgType: Joi.string().valid(...ENUM_LABELS.partner_org_type).required(),
+  // What the first account may do. Defaults to the organisation's admin,
+  // because somebody has to be able to maintain the rest.
+  orgRole: Joi.string().valid(...ENUM_LABELS.partner_org_role).default('org_admin'),
+
+  // Registration details. Optional because Heabron sometimes opens an account
+  // before the paperwork lands, and a half-filled record that says so beats a
+  // blocked onboarding — the organisation page shows which are missing.
+  legalName: Joi.string().max(200).empty('').optional(),
+  cacNumber: Joi.string().max(60).empty('').optional(),
+  regulatorLicence: Joi.string().max(120).empty('').optional(),
+  licenceExpiresOn: Joi.date().iso().empty('').optional(),
+  agreementStartsOn: Joi.date().iso().empty('').optional(),
+  agreementEndsOn: Joi.date().iso().empty('').optional(),
 });
 
+/**
+ * Editing an organisation.
+ *
+ * Everything becomes optional, and two keys are removed outright. `orgType`
+ * decides the organisation's ID prefix, which is already printed on its
+ * users' public IDs and cannot change; `orgRole` belongs to a membership,
+ * not to the organisation, and is set per person.
+ */
 const updatePartner = createPartner
   .fork(Object.keys(createPartner.describe().keys), (s) => s.optional())
+  .fork(['orgType', 'orgRole'], (s) => s.forbidden())
   .min(1)
   .options(patchOptions);
 
@@ -654,6 +683,15 @@ const listQueries = {
   settlements: listQueryWithStatus('settlement_status'),
   // wallet_transactions.status
   transactions: listQueryWithStatus('transaction_status'),
+  // partner_data_requests.status
+  dataRequests: listQueryWithStatus('partner_data_request_status'),
+  // identity_duplicate_flags.status, plus the bvn/nin filter beside it
+  duplicates: listQueryWithStatus('duplicate_flag_status').keys({
+    kind: Joi.string()
+      .valid(...ENUM_LABELS.duplicate_flag_kind)
+      .empty('')
+      .optional(),
+  }),
 };
 
 // =============================================================================
@@ -736,6 +774,112 @@ const signUrl = Joi.object({
   path: Joi.string().max(400).required(),
 });
 
+
+// =============================================================================
+// PARTNER DATA ACCESS
+//
+// A partner asks for records; an administrator answers with a named list.
+// The validators are strict about one thing in particular: an approval must
+// carry the ids it approves. See dataAccess.controller — an approval that
+// could mean "everything matching" would reinstate browsing by the back door.
+// =============================================================================
+
+/** Tiers, written once. Used by both the request filter and the UI. */
+const CREDIT_TIERS = ['A', 'B', 'C', 'D'];
+
+const createDataRequest = Joi.object({
+  purpose: Joi.string().min(10).max(1000).required().messages({
+    'string.min': 'Say what the records are for — an administrator decides on this.',
+  }),
+  scope: Joi.string().valid('farmer', 'cooperative').default('farmer'),
+  states: Joi.array().items(Joi.string().max(60)).max(40).default([]),
+  lgas: Joi.array().items(Joi.string().max(80)).max(100).default([]),
+  crops: Joi.array().items(Joi.string().max(60)).max(40).default([]),
+  minTier: Joi.string().valid(...CREDIT_TIERS).empty('').optional(),
+  maxRecords: Joi.number().integer().min(1).max(500).optional(),
+}).options({ stripUnknown: true });
+
+const decideDataRequest = Joi.object({
+  decision: Joi.string().valid('approve', 'decline').required(),
+  // Required on approval, and `.min(1)` rather than merely present: an empty
+  // array is the same mistake as a missing one.
+  entityIds: Joi.array()
+    .items(uuid)
+    .max(500)
+    .when('decision', { is: 'approve', then: Joi.array().min(1).required(), otherwise: Joi.optional() })
+    .messages({
+      'array.min': 'Select the records to disclose.',
+    }),
+  expiresAt: Joi.date().iso().greater('now').optional().allow(null),
+  note: Joi.string().max(1000).empty('').optional(),
+}).options({ stripUnknown: true });
+
+const createGrants = Joi.object({
+  scope: Joi.string().valid('farmer', 'cooperative').required(),
+  entityIds: Joi.array().items(uuid).min(1).max(500).required(),
+  expiresAt: Joi.date().iso().greater('now').optional().allow(null),
+}).options({ stripUnknown: true });
+
+const revokeGrants = Joi.object({
+  scope: Joi.string().valid('farmer', 'cooperative').required(),
+  entityIds: Joi.array().items(uuid).min(1).max(500).required(),
+  reason: Joi.string().max(500).empty('').optional(),
+}).options({ stripUnknown: true });
+
+
+/**
+ * The audit log filters.
+ *
+ * Declared because `stripUnknown` deletes anything that is not — which is
+ * exactly how the three existing activity-log filters came to do nothing at
+ * all while appearing to work.
+ */
+const auditLogQuery = listQuery.keys({
+  publicId: Joi.string().max(40).empty('').optional(),
+  role: Joi.string().max(40).empty('').optional(),
+  event: Joi.string()
+    .valid(...ENUM_LABELS.auth_event_type)
+    .empty('')
+    .optional(),
+  outcome: Joi.string().valid('success', 'failure').empty('').optional(),
+  country: Joi.string().max(60).empty('').optional(),
+});
+
+
+/**
+ * Changing the numbers behind the loan limit.
+ *
+ * The bounds live in the controller, beside the labels they are reported
+ * with — this only checks the shape, so a request cannot arrive with a key
+ * the controller never looks at and be reported as saved.
+ */
+const updateLoanSettings = Joi.object({
+  settings: Joi.object()
+    .pattern(/^loan\.[a-z_]+$/, Joi.number())
+    .min(1)
+    .required(),
+  reason: Joi.string().max(500).empty('').optional(),
+});
+
+const upsertInputCost = Joi.object({
+  crop: Joi.string().min(2).max(80).required(),
+  state: Joi.string().max(60).empty('').default('default'),
+  costPerAcreNgn: Joi.number().greater(0).max(5000000).required(),
+  season: Joi.string().max(40).empty('').allow(null).optional(),
+  source: Joi.string().max(200).empty('').optional(),
+});
+
+const resolveDuplicate = Joi.object({
+  resolution: Joi.string().valid('release', 'reject', 'override').required(),
+  // Required on an override, because admitting two records that share an
+  // identity number is the one resolution a later reader will not be able
+  // to reconstruct the reasoning for.
+  note: Joi.string()
+    .max(1000)
+    .when('resolution', { is: 'override', then: Joi.string().min(5).required(), otherwise: Joi.string().empty('').optional() })
+    .messages({ 'any.required': 'Say why both records may keep this number.' }),
+}).options({ stripUnknown: true });
+
 module.exports = {
   createCooperative,
   updateCooperative,
@@ -775,7 +919,16 @@ module.exports = {
   updateProfile,
   listQuery,
   listQueries,
+  auditLogQuery,
+  updateLoanSettings,
+  upsertInputCost,
+  resolveDuplicate,
   ENUM_LABELS,
+  createDataRequest,
+  decideDataRequest,
+  createGrants,
+  revokeGrants,
+  CREDIT_TIERS,
   recordConsent,
   verifyConsentOtp,
   withdrawConsent,

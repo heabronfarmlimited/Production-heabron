@@ -11,6 +11,7 @@ const config = require('../config');
 const logger = require('../utils/logger');
 const { containsPattern } = require('../utils/search');
 const { getProfileFor } = require('../utils/profiles');
+const { nextOrgNumber, assignProfilePublicId } = require('../services/public-id');
 
 /**
  * Admin creates a partner organisation. The flow:
@@ -24,7 +25,12 @@ const { getProfileFor } = require('../utils/profiles');
  */
 async function createPartner(req, res) {
   const sb = supabaseAdmin();
-  const { organizationName, organizationEmail, contactPhone, address, state, logoUrl, contactName, website, taxId } = req.body;
+  const {
+    organizationName, organizationEmail, contactPhone, address, state, logoUrl,
+    contactName, website, taxId,
+    orgType, orgRole, legalName, cacNumber, regulatorLicence,
+    licenceExpiresOn, agreementStartsOn, agreementEndsOn,
+  } = req.body;
 
   const { data: existing, error: dupeErr } = await sb
     .from('partners')
@@ -36,7 +42,14 @@ async function createPartner(req, res) {
   if (dupeErr) throw dupeErr;
   if (existing) return conflict(res, 'Partner with this email already exists');
 
-  // 1. Insert partner
+  // 1. Insert partner.
+  //
+  // The organisation number is allocated before the row, not after: it is
+  // part of every public ID this organisation's users will ever hold, and a
+  // row inserted without one would have to be patched afterwards — another
+  // UPDATE that PostgREST would report as success if it matched nothing.
+  const orgNumber = await nextOrgNumber(sb);
+
   const { data: partner, error: pErr } = await sb.from('partners').insert({
     organization_name: organizationName,
     organization_email: organizationEmail,
@@ -47,6 +60,14 @@ async function createPartner(req, res) {
     website: website || null,
     tax_id: taxId || null,
     contact_name: contactName || null,
+    org_type: orgType,
+    org_number: orgNumber,
+    legal_name: legalName || null,
+    cac_number: cacNumber || null,
+    regulator_licence: regulatorLicence || null,
+    licence_expires_on: licenceExpiresOn || null,
+    agreement_starts_on: agreementStartsOn || null,
+    agreement_ends_on: agreementEndsOn || null,
     created_by_admin_id: req.user.userId,
   }).select().single();
   if (pErr) {
@@ -109,7 +130,15 @@ async function createPartner(req, res) {
   if (roleDelErr) throw roleDelErr;
   const { error: roleInsErr } = await sb
     .from('user_roles')
-    .insert({ user_id: userId, role: 'partner_admin', partner_id: partner.id });
+    .insert({
+      user_id: userId,
+      role: 'partner_admin',
+      partner_id: partner.id,
+      // What this person may do inside the organisation. Without it every
+      // partner user falls back to org_admin, which is how one login ended
+      // up able to approve loans and rewrite the organisation's CAC number.
+      org_role: orgRole || 'org_admin',
+    });
   if (roleInsErr) {
     logger.error({ err: roleInsErr.message, code: roleInsErr.code, userId }, 'partner role insert failed');
     // Best-effort rollback of the auth user we just created. Logged rather
@@ -122,7 +151,16 @@ async function createPartner(req, res) {
     throw roleInsErr;
   }
 
-  // 5. Email credentials.
+  // 5. The public ID. After the role row, because a partner user's ID counts
+  // their seat in the organisation and the seat number is written back onto
+  // that row. Never throws: an account that works without an ID is a smaller
+  // problem than an onboarding that fails because the ID could not be
+  // written, and scripts/backfill-public-ids.js picks up anything missed.
+  const publicId = await assignProfilePublicId(sb, userId, {
+    partner: { orgType, orgNumber },
+  });
+
+  // 6. Email credentials.
   // FIXED — this was fire-and-forget. The auto-generated password is never
   // stored anywhere, so this email is the ONLY copy of it; on Vercel the
   // lambda froze when the response was written and the send was killed
@@ -148,6 +186,7 @@ async function createPartner(req, res) {
   return created(res, {
     partner,
     loginUserId: userId,
+    publicId,
     // Additive field: present only when the credentials email did not go out,
     // so the dashboard can tell the admin to use "Reset password".
     ...(delivery?.error ? { credentialsEmailError: delivery.error } : {}),
@@ -203,6 +242,53 @@ async function getPartner(req, res) {
   return ok(res, { ...data, stats: { users: userRes.count || 0, financing: totals } });
 }
 
+/**
+ * GET /api/admin/partners/:partnerId/team — who is in this organisation.
+ *
+ * An administrator onboarding or reviewing a partner needs to see what each
+ * of its people may do. Partner organisations have four roles now, and a
+ * decision maker at a lender is the person who will be approving loans
+ * against Heabron's farmers — which is Heabron's business, not only the
+ * organisation's.
+ */
+async function listPartnerTeam(req, res) {
+  const sb = supabaseAdmin();
+  const partnerId = req.params.partnerId;
+
+  const { data: roles, error } = await sb
+    .from('user_roles')
+    .select('user_id, role, org_role, org_user_number')
+    .eq('partner_id', partnerId)
+    .order('org_user_number', { ascending: true });
+  if (error) throw error;
+
+  const userIds = (roles || []).map((r) => r.user_id);
+  const profiles = new Map();
+  if (userIds.length > 0) {
+    const { data: rows, error: pErr } = await sb
+      .from('profiles')
+      .select('user_id, public_id, full_name, email, status, last_login_at')
+      .in('user_id', userIds);
+    if (pErr) throw pErr;
+    for (const r of rows || []) profiles.set(r.user_id, r);
+  }
+
+  return ok(res, {
+    members: (roles || []).map((r) => {
+      const p = profiles.get(r.user_id) || {};
+      return {
+        id: r.user_id,
+        publicId: p.public_id || null,
+        name: p.full_name || null,
+        email: p.email || null,
+        status: p.status || null,
+        orgRole: r.org_role || null,
+        lastLoginAt: p.last_login_at || null,
+      };
+    }),
+  });
+}
+
 /** camelCase body field -> partners column. */
 const PARTNER_COLUMNS = {
   organizationName: 'organization_name',
@@ -214,6 +300,16 @@ const PARTNER_COLUMNS = {
   logoUrl: 'logo_url',
   website: 'website',
   taxId: 'tax_id',
+  // The registration details. Left out of this map when they were added, an
+  // admin editing a CAC number would get a 200 with the change dropped —
+  // exactly the bug the comment below describes, for the second time.
+  // verify-public-id asserts every editable key has a column here.
+  legalName: 'legal_name',
+  cacNumber: 'cac_number',
+  regulatorLicence: 'regulator_licence',
+  licenceExpiresOn: 'licence_expires_on',
+  agreementStartsOn: 'agreement_starts_on',
+  agreementEndsOn: 'agreement_ends_on',
 };
 
 async function updatePartner(req, res) {
@@ -376,6 +472,7 @@ async function resetPartnerPassword(req, res) {
 }
 
 module.exports = {
+  listPartnerTeam,
   createPartner,
   listPartners,
   getPartner,

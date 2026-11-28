@@ -17,8 +17,15 @@ function normalizePartner(p) {
   const contactPhone = p.contactPhone ?? p.contact_phone ?? null;
   const contactName = p.contactName ?? p.contact_name ?? null;
   const taxId = p.taxId ?? p.tax_id ?? null;
+  // What kind of organisation this is, and what this person does inside it.
+  // Together they choose the sidebar and the screens, so they have to survive
+  // both response shapes: login sends camelCase, /auth/me sends the row.
+  const orgType = p.orgType ?? p.org_type ?? null;
+  const orgRole = p.orgRole ?? p.org_role ?? null;
   return {
     id: p.id,
+    orgType,
+    orgRole,
     organizationName,
     organizationEmail,
     logoUrl,
@@ -31,6 +38,8 @@ function normalizePartner(p) {
     status: p.status ?? null,
     stats: p.stats ?? null,
     // snake_case aliases so any page reading either convention works
+    org_type: orgType,
+    org_role: orgRole,
     organization_name: organizationName,
     organization_email: organizationEmail,
     logo_url: logoUrl,

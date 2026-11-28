@@ -34,6 +34,24 @@ export const STATUS_LABELS = Object.freeze({
   settlement_status: Object.freeze(['pending', 'approved', 'rejected', 'completed']),
   change_request_status: Object.freeze(['pending', 'approved', 'rejected']),
   consent_status: Object.freeze(['active', 'pending_verification', 'withdrawn', 'superseded']),
+  partner_data_request_status: Object.freeze([
+    'pending',
+    'approved',
+    'partially_approved',
+    'declined',
+    'cancelled',
+  ]),
+  duplicate_flag_status: Object.freeze(['open', 'released', 'rejected', 'overridden']),
+  partner_org_type: Object.freeze(['financial_institution', 'insurance', 'supplier', 'processor']),
+  partner_org_role: Object.freeze(['org_admin', 'decision', 'analyst', 'finance_officer']),
+  loan_limit_status: Object.freeze(['earned', 'starter', 'unscored', 'review', 'frozen']),
+  admin_permission_set: Object.freeze([
+    'operations',
+    'finance',
+    'partnerships',
+    'data_quality',
+    'reporting',
+  ]),
 });
 
 /**

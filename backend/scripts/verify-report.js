@@ -16,6 +16,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const Module = require('node:module');
 
 const SRC = path.join(__dirname, '..', 'src');
@@ -253,7 +254,8 @@ test('capacity estimates are based on recorded prices, and say so', () => {
       { price_per_kg: 600, quantity_kg: 1000 },
       { price_per_kg: 600, quantity_kg: 1000 },
     ],
-    firstLoanCapNgn: 300000,
+    loanLimitNgn: 300000,
+    loanLimitStatus: 'earned',
   });
 
   assert.equal(cap.averageSeasonalYieldKg, 4900);
@@ -261,7 +263,7 @@ test('capacity estimates are based on recorded prices, and say so', () => {
   assert.equal(cap.estimatedSeasonalSalesNgn, 2940000);
   // 30% of 2,940,000 is 882,000, which is above the cap, so the cap applies.
   assert.equal(cap.starterLimitNgn, 300000);
-  assert.match(cap.starterLimitBasis, /first-loan cap/i);
+  assert.match(cap.starterLimitBasis, /recommended limit/i);
   assert.equal(cap.illustrative, true);
 });
 
@@ -270,11 +272,96 @@ test('with no recorded prices, sales are not invented', () => {
     [{ id: 'p1', expected_yield_tonnes: 5, actual_yield_tonnes: 5, farm_size_acres: 3 }],
     [],
   );
-  const cap = report.buildCapacity({ productionRecord: pr, deliveries: [], firstLoanCapNgn: 300000 });
+  const cap = report.buildCapacity({
+    productionRecord: pr,
+    deliveries: [],
+    loanLimitNgn: 300000,
+    loanLimitStatus: 'earned',
+  });
 
   assert.equal(cap.estimatedSeasonalSalesNgn, null);
   assert.match(cap.priceBasis, /no delivery prices/i);
+  // With no sales to estimate from, the recommended limit stands alone —
+  // which is fine, because it is an earned figure rather than a guess.
   assert.equal(cap.starterLimitNgn, 300000);
+  assert.match(cap.starterLimitBasis, /sales could not be estimated/i);
+});
+
+test('a farmer who has earned nothing is offered nothing, with the reason', () => {
+  /**
+   * The regression this guards.
+   *
+   * The cap used to be `num(score?.recommended_loan_max) || 300000`. Under
+   * the earned-limit rules a farmer who has repaid nothing, or whose farm no
+   * agent has measured, correctly has a maximum of zero — and `0 || 300000`
+   * turned every one of them into a N300,000 figure on a lender's report.
+   * The sales estimate must not quietly stand in for a limit that was
+   * deliberately withheld.
+   */
+  const pr = report.buildProductionRecord(
+    [{ id: 'p1', expected_yield_tonnes: 10, actual_yield_tonnes: 10, farm_size_acres: 5 }],
+    [],
+  );
+  const cap = report.buildCapacity({
+    productionRecord: pr,
+    deliveries: [{ price_per_kg: 600, quantity_kg: 5000 }],
+    loanLimitNgn: 0,
+    loanLimitStatus: 'unscored',
+    loanLimitReason: 'No agent-verified farm area.',
+  });
+
+  // Sales are still estimated — that is useful context — but nothing is
+  // offered on the strength of them.
+  assert.ok(cap.estimatedSeasonalSalesNgn > 0, 'the sales estimate is still shown');
+  assert.equal(cap.starterLimitNgn, 0);
+  assert.equal(cap.loanLimitStatus, 'unscored');
+  assert.match(cap.starterLimitBasis, /verified farm area/i);
+  assert.doesNotMatch(String(cap.starterLimitNgn), /300000/);
+});
+
+test('the call site passes the real limit through, with no fallback', () => {
+  /**
+   * Asserted against source, because the test above cannot see this.
+   *
+   * It hands `buildCapacity` a zero directly, so it keeps passing no matter
+   * what the caller does — and the caller is where the bug was: a
+   * `|| 300000` that turned every withheld limit into a number. A unit test
+   * that is satisfied while the defect is live is worse than no test, so
+   * the one line that matters is checked literally.
+   */
+  const src = fs.readFileSync(path.join(SRC, 'services', 'credit-report', 'index.js'), 'utf8');
+  // Anchored on the assignment, not on `buildCapacity({` — that also matches
+  // the function's own definition, which appears first in the file, and the
+  // slice would then cover the implementation instead of the call.
+  const start = src.indexOf('const capacity = buildCapacity({');
+  assert.notEqual(start, -1, 'the call site must be findable');
+  // Comments stripped first. The comment above the call quotes the removed
+  // `|| 300000` to explain why it is gone, and a check that reads the prose
+  // as code can only be satisfied by deleting the explanation.
+  const call = src
+    .slice(start, src.indexOf('const issued = new Date(issuedAt)'))
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+  assert.match(call, /loanLimitNgn:\s*num\(score\?\.recommended_loan_max\),/);
+  assert.doesNotMatch(call, /\|\|\s*\d{4,}/, 'no numeric fallback may stand in for a withheld limit');
+  assert.match(call, /loanLimitStatus:/, 'the status must travel with the amount');
+});
+
+test('each withheld status carries its own explanation, never a number', () => {
+  const pr = report.buildProductionRecord(
+    [{ id: 'p1', expected_yield_tonnes: 10, actual_yield_tonnes: 10, farm_size_acres: 5 }],
+    [],
+  );
+  for (const status of ['unscored', 'review', 'frozen', 'starter']) {
+    const cap = report.buildCapacity({
+      productionRecord: pr,
+      deliveries: [{ price_per_kg: 600, quantity_kg: 5000 }],
+      loanLimitNgn: 0,
+      loanLimitStatus: status,
+    });
+    assert.equal(cap.starterLimitNgn, 0, `${status} must offer nothing`);
+    assert.match(cap.starterLimitBasis, new RegExp(status, 'i'));
+  }
 });
 
 test('the 30% rule binds when it is lower than the cap', () => {
@@ -285,7 +372,8 @@ test('the 30% rule binds when it is lower than the cap', () => {
   const cap = report.buildCapacity({
     productionRecord: pr,
     deliveries: [{ price_per_kg: 100, quantity_kg: 500 }],
-    firstLoanCapNgn: 300000,
+    loanLimitNgn: 300000,
+    loanLimitStatus: 'earned',
   });
   // 500kg x 100 = 50,000 -> 30% = 15,000, below the cap.
   assert.equal(cap.estimatedSeasonalSalesNgn, 50000);

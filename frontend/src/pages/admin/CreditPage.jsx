@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Gauge, Users, Sprout } from 'lucide-react';
+import { Users, Sprout } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, TierPill, EmptyState } from '@/components/ui/Card';
+import { GradeFilter } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatNumber, formatScore } from '@/lib/utils';
 
@@ -19,7 +20,6 @@ export default function CreditPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Risk"
         title="Credit Scoring"
         description="Cooperative and farmer credit scores per the Heabron CoopScore v1.0 model."
       />
@@ -39,19 +39,8 @@ export default function CreditPage() {
             <Sprout className="size-3.5 inline mr-1.5 -mt-0.5" /> Farmers
           </button>
         </div>
-        {/* Tier values are the uppercase enum A-D the validator accepts. */}
-        <select
-          value={tier}
-          onChange={(e) => { setTier(e.target.value); setPage(1); }}
-          className="input max-w-[200px]"
-          aria-label="Filter by credit tier"
-        >
-          <option value="">All tiers</option>
-          <option value="A">Tier A</option>
-          <option value="B">Tier B</option>
-          <option value="C">Tier C</option>
-          <option value="D">Tier D</option>
-        </select>
+        {/* Grade values are the uppercase enum A–D the validator accepts. */}
+        <GradeFilter value={tier} onChange={(e) => { setTier(e.target.value); setPage(1); }} />
       </div>
 
       {tab === 'cooperatives'
@@ -107,7 +96,7 @@ function CoopScores({ tier, page, setPage, onOpen }) {
       // FIXED — printed a literal "NaN" whenever average_score was null.
       render: (r) => (
         <div className="flex items-center justify-end gap-2">
-          <span className="tabular font-display text-xl font-semibold">{formatScore(r.average_score)}</span>
+          <span className="tabular text-lead font-semibold">{formatScore(r.average_score)}</span>
           <TierPill tier={r.cooperative_tier} />
         </div>
       ),
@@ -125,7 +114,7 @@ function CoopScores({ tier, page, setPage, onOpen }) {
         columns={columns}
         rows={data?.data}
         onRowClick={(r) => onOpen(r.cooperative_id)}
-        empty={<EmptyState icon={Gauge} title={tier ? `No Tier ${tier} cooperatives` : 'No scored cooperatives'} description="Scores appear once a cooperative has scored members." />}
+        empty={<EmptyState title={tier ? `No Tier ${tier} cooperatives` : 'No scored cooperatives'} description="Scores appear once a cooperative has scored members." />}
       />
       <Pagination page={page} pageSize={data?.meta?.pageSize || PAGE_SIZE} total={data?.meta?.total || 0} onPageChange={setPage} />
     </>
@@ -156,7 +145,7 @@ function FarmerScores({ tier, page, setPage, onOpen }) {
       align: 'right',
       render: (r) => (
         <div className="flex items-center justify-end gap-2">
-          <span className="tabular font-display text-xl font-semibold">{formatScore(r.final_credit_score)}</span>
+          <span className="tabular text-lead font-semibold">{formatScore(r.final_credit_score)}</span>
           <TierPill tier={r.credit_tier} />
         </div>
       ),
@@ -174,7 +163,7 @@ function FarmerScores({ tier, page, setPage, onOpen }) {
         columns={columns}
         rows={data?.data}
         onRowClick={(r) => onOpen(r.farmer_id)}
-        empty={<EmptyState icon={Gauge} title={tier ? `No Tier ${tier} farmers` : 'No scored farmers'} description="A farmer is scored after their first verified yield or repayment." />}
+        empty={<EmptyState title={tier ? `No Tier ${tier} farmers` : 'No scored farmers'} description="A farmer is scored after their first verified yield or repayment." />}
       />
       <Pagination page={page} pageSize={data?.meta?.pageSize || PAGE_SIZE} total={data?.meta?.total || 0} onPageChange={setPage} />
     </>

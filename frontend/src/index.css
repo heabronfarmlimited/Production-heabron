@@ -2,134 +2,295 @@
 @tailwind components;
 @tailwind utilities;
 
+/**
+ * Heabron CoopScore — base styles and primitives.
+ *
+ * See tailwind.config.js for the reasoning behind the palette and type. The
+ * short version: these are adjudication screens, colour carries state and
+ * nothing else, and the page stays quiet so that the one coloured thing on it
+ * is the thing you are meant to read.
+ */
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
   }
+
   body {
-    font-family: 'DM Sans', system-ui, sans-serif;
-    font-feature-settings: 'ss01', 'cv11';
+    font-family: 'Archivo', system-ui, sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: theme('colors.ink');
+    background: theme('colors.paper');
   }
-  h1, h2, h3, h4 {
-    font-family: 'Fraunces', Georgia, serif;
-    letter-spacing: -0.02em;
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: theme('colors.ink');
   }
-  /* Numeric tabular figures for tables and metrics */
-  .tabular { font-variant-numeric: tabular-nums; }
+
+  /**
+   * Tabular figures everywhere a number can be compared down a column.
+   *
+   * Proportional digits in a table of naira make a column of amounts
+   * ragged, and a reader scanning for the largest value has to read each
+   * one instead of seeing it. Applied to tables wholesale rather than
+   * per-cell so a new column cannot forget.
+   */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /** Keyboard focus is visible, and the same everywhere. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid theme('colors.forest.500');
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /** A person who asked for less motion gets less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
-  /* Glassy card shell used across dashboards */
+  /* ---------------------------------------------------------------- surfaces
+   * A card is a hairline border on white and nothing else. The old theme
+   * put the same soft shadow under every card, which gives a table and a
+   * modal the same elevation and so flattens the hierarchy it was meant to
+   * create. Shadows are reserved for things that genuinely float.
+   */
   .card {
-    @apply bg-white rounded-2xl shadow-card border border-whisper/60;
+    @apply bg-surface rounded-md border border-slate-200;
   }
-  .card-pad { @apply p-6 md:p-7; }
+  .card-pad {
+    @apply p-5;
+  }
 
-  /* Buttons */
+  /* ---------------------------------------------------------------- buttons
+   * Three weights, because there are only three jobs: do the thing, do a
+   * lesser thing, do a thing you cannot undo.
+   */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-base font-medium
+           transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45;
   }
   .btn-primary {
-    @apply btn bg-forest-500 text-white hover:bg-forest-600 active:scale-[0.98] shadow-sm;
+    @apply btn bg-forest-500 text-white hover:bg-forest-600 active:bg-forest-700;
   }
   .btn-secondary {
-    @apply btn bg-white text-ink border border-whisper hover:bg-bone hover:border-forest-200;
+    @apply btn border border-slate-300 bg-surface text-ink hover:border-slate-400 hover:bg-slate-50;
   }
   .btn-ghost {
-    @apply btn text-smoke hover:text-ink hover:bg-bone;
+    @apply btn text-slate-600 hover:bg-slate-100 hover:text-ink;
   }
   .btn-danger {
-    @apply btn bg-red-600 text-white hover:bg-red-700;
-  }
-  .btn-accent {
-    @apply btn bg-harvest-400 text-forest-800 hover:bg-harvest-300 font-semibold;
+    @apply btn bg-rust-500 text-white hover:bg-rust-600;
   }
 
-  /* Form inputs */
+  /* ----------------------------------------------------------------- inputs */
   .input {
-    @apply block w-full rounded-xl border border-whisper bg-white px-4 py-2.5 text-sm text-ink placeholder:text-smoke/60 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/10 transition;
+    @apply block w-full rounded-md border border-slate-300 bg-surface px-3 py-2 text-base text-ink
+           transition-colors placeholder:text-slate-400
+           focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500;
   }
+  /**
+   * Field labels are sentence case, not tracked capitals.
+   *
+   * ALL-CAPS labels above every field were part of what made these screens
+   * read as generated, and capitals are measurably slower to read because
+   * the word loses its shape.
+   */
   .label {
-    @apply block text-xs font-semibold uppercase tracking-wider text-smoke mb-1.5;
+    @apply mb-1.5 block text-meta font-medium text-slate-600;
+  }
+  .hint {
+    @apply mt-1.5 text-meta text-slate-500;
+  }
+  .error-text {
+    @apply mt-1.5 text-meta text-rust-500;
   }
 
-  /* Tier pills */
-  .pill { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold; }
-  .pill-A { @apply pill bg-forest-50 text-forest-700 ring-1 ring-forest-200; }
-  .pill-B { @apply pill bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200; }
-  .pill-C { @apply pill bg-harvest-50 text-harvest-700 ring-1 ring-harvest-200; }
-  .pill-D { @apply pill bg-red-50 text-red-700 ring-1 ring-red-200; }
-  .pill-neutral { @apply pill bg-bone text-smoke ring-1 ring-whisper; }
+  /* ----------------------------------------------------------------- status
+   * One shape for every state in the product. A small square-cornered mark
+   * with a dot — not a pill, because a pill on everything is a sticker, and
+   * the client asked for fewer of those. The dot carries the colour so the
+   * label stays near-black and legible.
+   */
+  .state {
+    @apply inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-micro font-medium whitespace-nowrap;
+  }
+  .state-dot {
+    @apply size-1.5 shrink-0 rounded-full;
+  }
+  .state-good {
+    @apply state border-forest-200 bg-forest-50 text-forest-700;
+  }
+  .state-wait {
+    @apply state border-amber-200 bg-amber-50 text-amber-700;
+  }
+  .state-stop {
+    @apply state border-rust-200 bg-rust-50 text-rust-700;
+  }
+  .state-idle {
+    @apply state border-slate-200 bg-slate-50 text-slate-600;
+  }
 
-  /* Status pills */
-  .status-active   { @apply pill bg-forest-50 text-forest-700 ring-1 ring-forest-200; }
-  .status-pending  { @apply pill bg-harvest-50 text-harvest-700 ring-1 ring-harvest-200; }
-  .status-rejected { @apply pill bg-red-50 text-red-700 ring-1 ring-red-200; }
-  .status-suspended{ @apply pill bg-smoke/10 text-smoke ring-1 ring-smoke/20; }
+  /* --------------------------------------------------------------- the grade
+   * The one place boldness is spent. A credit grade is the single number a
+   * lender is here to read, so it is set large and tight with the tier
+   * letter as a companion, and everything around it stays quiet.
+   */
+  .grade {
+    @apply font-display text-figure font-bold tabular-nums text-ink;
+  }
+  .grade-letter {
+    @apply inline-grid size-9 place-items-center rounded-md border text-section font-bold;
+  }
+  .grade-A {
+    @apply grade-letter border-forest-300 bg-forest-50 text-forest-700;
+  }
+  .grade-B {
+    @apply grade-letter border-forest-200 bg-forest-50/60 text-forest-600;
+  }
+  .grade-C {
+    @apply grade-letter border-amber-200 bg-amber-50 text-amber-700;
+  }
+  .grade-D {
+    @apply grade-letter border-rust-200 bg-rust-50 text-rust-600;
+  }
+  .grade-none {
+    @apply grade-letter border-slate-200 bg-slate-50 text-slate-400;
+  }
 
-  /* Subtle dividers */
-  .divider { @apply border-t border-whisper/70; }
+  /* ------------------------------------------------------------ public IDs
+   * Monospace earns its place here and only here: these are read out over
+   * the phone and compared character by character, and a fixed advance is
+   * what makes a transposed digit visible.
+   */
+  .code {
+    @apply font-mono text-meta tracking-tight text-slate-600;
+  }
 
-  /* Sidebar nav link */
+  /* -------------------------------------------------------------- the table
+   * Tables are tables. Hairline rows, a sticky header, generous row height
+   * for scanning, no card wrapper pretending the rows are objects.
+   */
+  .t-head {
+    @apply sticky top-0 z-10 border-b border-slate-200 bg-slate-50/95 px-4 py-2.5 text-left
+           text-meta font-semibold text-slate-600 backdrop-blur;
+  }
+  .t-cell {
+    @apply border-b border-slate-100 px-4 py-3 align-middle text-base;
+  }
+  .t-row {
+    @apply transition-colors hover:bg-slate-50/70;
+  }
+
+  /* ------------------------------------------------------------ navigation */
   .nav-link {
-    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-smoke hover:text-ink hover:bg-bone transition;
+    @apply flex items-center gap-2.5 rounded-md px-3 py-2 text-base font-medium text-slate-600
+           transition-colors hover:bg-slate-100 hover:text-ink;
   }
   .nav-link-active {
-    @apply nav-link text-forest-700 bg-forest-50 hover:bg-forest-50 hover:text-forest-700;
+    @apply nav-link bg-forest-50 font-semibold text-forest-700 hover:bg-forest-50 hover:text-forest-700;
+  }
+  .nav-group {
+    @apply px-3 pb-1.5 pt-5 text-micro font-semibold text-slate-400;
   }
 
-  /* Section heading */
+  /* --------------------------------------------------------------- headings
+   * No eyebrow class. A tracked ALL-CAPS kicker above every page title was
+   * one of the strongest tells in the old theme, and it told the reader
+   * nothing the sidebar was not already showing them.
+   */
+  .page-title {
+    @apply text-title font-semibold text-ink;
+  }
+  .page-sub {
+    @apply mt-1 max-w-[68ch] text-base text-slate-600;
+  }
   .section-title {
-    @apply text-2xl md:text-3xl font-display font-semibold text-ink;
+    @apply text-section font-semibold text-ink;
   }
-  .section-sub {
-    @apply text-sm text-smoke mt-1;
-  }
-  .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.2em] text-forest-500;
+
+  .divider {
+    @apply border-t border-slate-200;
   }
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #D6D3C2; border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background: #9AA0A6; background-clip: content-box; border: 2px solid transparent; }
+/* Scrollbars, tuned to the new neutrals. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c3ccc7;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a29b;
+  background-clip: content-box;
+  border: 2px solid transparent;
+}
 
-/* Loading skeletons */
+/* Loading placeholders. A quiet pulse, not a sweeping highlight. */
 .skeleton {
-  background: linear-gradient(90deg, #E8E5D9 25%, #F5F4EE 50%, #E8E5D9 75%);
-  background-size: 200% 100%;
-  animation: skeleton 1.4s ease-in-out infinite;
-  border-radius: 8px;
+  background: theme('colors.slate.100');
+  border-radius: 4px;
+  animation: skeletonPulse 1.6s ease-in-out infinite;
 }
-@keyframes skeleton {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+@keyframes skeletonPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 /* ---------------------------------------------------------------------------
  * Print / "Export PDF"
- * FIXED — the credit-report pages call window.print() for their "Export PDF"
- * action, but there were no print rules: the printed sheet carried the
- * sidebar, top bar and action buttons, and cards were split across pages.
+ * The credit-report pages call window.print() for their "Export PDF" action.
+ * Without these rules the printed sheet carries the sidebar, the top bar and
+ * the action buttons, and cards split across pages.
  * ------------------------------------------------------------------------- */
 @media print {
-  @page { margin: 14mm; }
+  @page {
+    margin: 14mm;
+  }
 
-  html, body {
+  html,
+  body {
     background: #fff !important;
   }
 
-  /* Chrome drops background colours by default; keep tier/status pills legible. */
+  /* Chrome drops background colours by default; keep the state marks legible. */
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  /* Chrome: app chrome and controls are not part of the report. */
   aside,
   header,
   .no-print {
@@ -143,13 +304,19 @@
 
   .card {
     box-shadow: none !important;
-    border-color: #D6D3C2 !important;
+    border-color: #c3ccc7 !important;
     break-inside: avoid;
   }
 
-  /* Keep tables and timelines whole where possible. */
-  table { break-inside: auto; }
-  tr, li { break-inside: avoid; }
+  table {
+    break-inside: auto;
+  }
+  tr,
+  li {
+    break-inside: avoid;
+  }
 
-  .skeleton { animation: none !important; }
+  .skeleton {
+    animation: none !important;
+  }
 }

@@ -74,7 +74,7 @@ export function NotificationBell({ audience }) {
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-96 bg-white rounded-xl shadow-elev border border-whisper/60 z-20 animate-fade-in overflow-hidden">
+          <div className="absolute right-0 mt-2 w-96 bg-white rounded-xl shadow-modal border border-whisper/60 z-20 animate-pop-in overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-whisper/60">
               <p className="font-display text-base font-semibold">Notifications</p>
               {count > 0 && (
@@ -99,7 +99,7 @@ export function NotificationBell({ audience }) {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-ink">{n.title}</p>
                       <p className="text-sm text-smoke line-clamp-2">{n.message}</p>
-                      <p className="text-[11px] text-smoke mt-1">{relativeTime(n.created_at)}</p>
+                      <p className="text-meta text-smoke mt-1">{relativeTime(n.created_at)}</p>
                     </div>
                   </div>
                 </button>

@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, X, FileText } from 'lucide-react';
 import api from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { orgRoleCan, ORG_ROLE_LABELS } from '@/lib/brand';
 import { Card, Skeleton, StatusPill, MetricCard } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -18,6 +20,7 @@ export default function PartnerFinancingDetailPage() {
   const { requestId } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { partner } = useAuth();
   const [modal, setModal] = useState(null);
 
   const { data: req, isLoading, isError, error } = useQuery({
@@ -46,6 +49,7 @@ export default function PartnerFinancingDetailPage() {
 
   const coop = req.cooperatives;
   const decided = req.partner_decision && req.partner_decision !== 'pending';
+  const mayDecide = orgRoleCan(partner?.orgRole, 'decideFinancing');
 
   return (
     <>
@@ -54,7 +58,6 @@ export default function PartnerFinancingDetailPage() {
       </button>
 
       <PageHeader
-        eyebrow="Financing request"
         title={coop?.name || 'Financing request'}
         description={`Forwarded ${relativeTime(req.created_at)}`}
         actions={
@@ -83,8 +86,8 @@ export default function PartnerFinancingDetailPage() {
       </div>
 
       <Card padded className="mb-6">
-        <p className="eyebrow mb-1">Request</p>
-        <h3 className="font-display text-xl font-semibold mb-4">Details</h3>
+        <p className="section-title mb-1">Request</p>
+        <h3 className="text-lead font-semibold mb-4">Details</h3>
         <dl className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <KV label="Purpose" value={req.purpose} />
           <KV label="Approved amount" value={req.approved_amount != null ? formatNaira(req.approved_amount) : '—'} />
@@ -95,15 +98,36 @@ export default function PartnerFinancingDetailPage() {
         </dl>
       </Card>
 
+      {/*
+        * The two buttons that commit money.
+        *
+        * An analyst and a finance officer both have legitimate reasons to read
+        * this page — assessing the borrower, tracking the disbursement — and
+        * neither answers the application. They see the figures and this panel
+        * tells them who does. The API refuses the request as well, so hiding
+        * the buttons is the courtesy and the guard is in partner.routes.
+        */}
       {!decided && (
-        <Card padded className="bg-harvest-50 border-harvest-200">
-          <p className="font-display text-lg font-semibold mb-1">Decision required</p>
-          <p className="text-sm text-smoke mb-4">Your decision is sent back to Heabron Admin and recorded in the audit log.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setModal('approve')}><Check className="size-4" /> Approve</Button>
-            <Button variant="danger" onClick={() => setModal('reject')}><X className="size-4" /> Reject</Button>
-          </div>
-        </Card>
+        mayDecide ? (
+          <Card className="border-amber-200 bg-amber-50">
+            <p className="text-lead font-semibold text-ink">Waiting on your decision</p>
+            <p className="mt-1 text-base text-slate-700">
+              What you choose goes back to Heabron and is recorded against your name.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={() => setModal('approve')}><Check className="size-4" /> Approve</Button>
+              <Button variant="danger" onClick={() => setModal('reject')}><X className="size-4" /> Decline</Button>
+            </div>
+          </Card>
+        ) : (
+          <Card>
+            <p className="text-lead font-semibold text-ink">Waiting on a decision</p>
+            <p className="mt-1 text-base text-slate-600">
+              {ORG_ROLE_LABELS[partner?.orgRole] || 'Your role'} does not answer financing
+              applications. Your organisation&rsquo;s decision maker sees this request too.
+            </p>
+          </Card>
+        )
       )}
 
       <DecisionModal
@@ -119,7 +143,7 @@ export default function PartnerFinancingDetailPage() {
 function KV({ label, value }) {
   return (
     <div>
-      <p className="text-xs text-smoke uppercase tracking-wider mb-0.5">{label}</p>
+      <p className="text-meta text-slate-500 mb-0.5">{label}</p>
       <p className="font-medium text-ink">{value || '—'}</p>
     </div>
   );

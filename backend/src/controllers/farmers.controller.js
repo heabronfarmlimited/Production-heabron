@@ -22,6 +22,11 @@ const {
   farmPatch,
 } = require('../services/farms/mapping');
 const { createOnce, findByClientRequestId } = require('../utils/idempotency');
+const {
+  identityHashColumns,
+  checkAndFlag,
+  conflictFromInsertError,
+} = require('../services/identity/duplicates');
 const logger = require('../utils/logger');
 
 /**
@@ -57,6 +62,11 @@ function farmerRow(input, userId) {
     id_image_url: input.idImageUrl,
     farmer_photo_url: input.farmerPhotoUrl,
     created_by_agent_id: userId,
+    // Keyed hashes of the two identity numbers. These are what the unique
+    // indexes compare, so a row written without them is a row that can be
+    // duplicated freely — which is why they are produced here, beside the
+    // raw values, rather than at a call site that might forget.
+    ...identityHashColumns(input),
   };
 }
 
@@ -180,6 +190,23 @@ async function create(req, res) {
   if (coopAccess.error) return serverError(res, 'Could not verify the cooperative');
 
   /**
+   * Identity gate — before the consent gate, deliberately.
+   *
+   * A BVN that already belongs to someone else means this farmer should not
+   * be created at all, so there is no reason to do any consent bookkeeping
+   * first. The unique index behind this is the real guard; this check exists
+   * so the agent reads "that BVN is already registered" rather than a
+   * generic conflict, and so the attempt reaches the Data quality queue.
+   */
+  const identityGate = await checkAndFlag(sb, {
+    input: req.body,
+    agentId: req.user.userId,
+  });
+  if (identityGate.conflict) {
+    return conflict(res, identityGate.message, identityGate.details);
+  }
+
+  /**
    * Consent gate, Flow B (data consent specification, section 4).
    *
    * "A farmer profile cannot be submitted until Flow B is complete. The
@@ -254,7 +281,19 @@ async function create(req, res) {
   const creation = await createOnce(sb, 'farmers', row.client_request_id, () =>
     sb.from('farmers').insert(row).select().single()
   );
-  if (creation.error) throw creation.error;
+  if (creation.error) {
+    // The gate above is not atomic: another agent can claim the same BVN in
+    // the gap between the check and this insert. The index catches it, and
+    // this turns that into the same answer the gate would have given, so
+    // losing the race is indistinguishable to the agent from losing the
+    // check.
+    const raced = await conflictFromInsertError(sb, creation.error, {
+      input: req.body,
+      agentId: req.user.userId,
+    });
+    if (raced) return conflict(res, raced.message, raced.details);
+    throw creation.error;
+  }
 
   const farmer = creation.row;
 
@@ -402,6 +441,21 @@ async function update(req, res) {
     if (coopAccess.error) return serverError(res, 'Could not verify the cooperative');
   }
 
+  // Same identity gate as on create, but excluding this farmer — without
+  // that, saving a farmer whose BVN has not changed would report them as a
+  // duplicate of themselves and no edit would ever succeed.
+  if ('bvn' in req.body || 'nin' in req.body) {
+    const identityGate = await checkAndFlag(sb, {
+      input: req.body,
+      agentId: req.user.userId,
+      excludeFarmerId: existing.id,
+      attemptedFarmerId: existing.id,
+    });
+    if (identityGate.conflict) {
+      return conflict(res, identityGate.message, identityGate.details);
+    }
+  }
+
   const farmInput = extractFarmInput(req.body);
   if (Object.keys(patch).length === 0 && !farmInput) {
     return badRequest(res, 'No fields to update');
@@ -416,7 +470,14 @@ async function update(req, res) {
       .eq('id', existing.id)
       .select()
       .single();
-    if (error) throw error;
+    if (error) {
+      const raced = await conflictFromInsertError(sb, error, {
+        input: req.body,
+        agentId: req.user.userId,
+      });
+      if (raced) return conflict(res, raced.message, raced.details);
+      throw error;
+    }
     data = updated;
   }
 

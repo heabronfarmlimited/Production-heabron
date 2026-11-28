@@ -52,16 +52,65 @@ const SRC = path.join(ROOT, 'src');
 /**
  * Columns per table, from the consolidated schema plus any later ALTERs.
  *
- * Deliberately reads the consolidated file rather than replaying every
- * migration: 000 is maintained as the full current shape (each delta is
- * inlined into it when added), so it is the one definition of truth. Later
- * `ALTER TABLE ... ADD COLUMN` statements across all migrations are folded in
- * as a safety net in case one was not inlined.
+ * 000 is maintained as the full current shape (each delta is inlined into it
+ * when added), so it is the primary definition — but it is NOT read alone.
+ *
+ * FIXED — it used to be. A table created by a later migration was invisible
+ * here, so every column reference to it was skipped and the whole table went
+ * unchecked, silently. `identity_duplicate_flags` (015) was the one that
+ * exposed it: the checker reported the table as unknown rather than
+ * verifying its columns, which is a gap that would have widened with every
+ * migration that adds a table. CREATE TABLE is now read from every migration
+ * file, later files overriding earlier ones, and ALTER TABLE ... ADD COLUMN
+ * is folded in on top as before.
  */
 function readSchema() {
   const tables = new Map();
-  const sql = fs.readFileSync(SCHEMA_FILE, 'utf8');
 
+  const migrationFiles = fs
+    .readdirSync(path.join(ROOT, 'migrations'))
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+
+  // The consolidated file first, then the numbered deltas in order, so a
+  // table redefined later wins.
+  const ordered = [
+    path.basename(SCHEMA_FILE),
+    ...migrationFiles.filter((f) => f !== path.basename(SCHEMA_FILE)),
+  ];
+
+  for (const file of ordered) {
+    const sql = fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8');
+    readCreateTables(sql, tables);
+  }
+
+  foldInAddedColumns(tables);
+  return tables;
+}
+
+/**
+ * SQL with its comments removed.
+ *
+ * Every statement-level regex in this file has to run on stripped text, not
+ * raw text, and the reason is always the same: a comment contains ordinary
+ * prose, and prose contains the characters SQL uses as punctuation.
+ *
+ * The ALTER scanner below matches `ALTER TABLE <name> ... ;` non-greedily,
+ * so a semicolon ANYWHERE in the statement ends the match. A column comment
+ * reading "nothing can honestly guess their type; an admin sets it" ended it
+ * before the first ADD COLUMN, and six columns on `partners` were invisible
+ * to this checker — reported as not existing when they do.
+ *
+ * (The CREATE TABLE path already stripped comments, for the same reason with
+ * a comma instead of a semicolon. This is the third variation of the same
+ * bug, hence one shared helper rather than a third local fix.)
+ */
+function withoutComments(sql) {
+  return sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/** CREATE TABLE bodies out of one file, added to `tables`. */
+function readCreateTables(sql, tables) {
   // CREATE TABLE ... ( ... );  — brace-matched rather than regex-greedy, so a
   // nested type or a CHECK with parentheses does not truncate the body.
   const createRe = /CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?(\w+)\s*\(/gi;
@@ -114,13 +163,20 @@ function readSchema() {
       const name = /^"?(\w+)"?/.exec(line);
       if (name) columns.add(name[1]);
     }
-    tables.set(table, columns);
+    // Merge rather than replace: a later migration's CREATE TABLE IF NOT
+    // EXISTS for a table that already exists is a no-op in Postgres, but its
+    // column list is still the author's statement of the shape.
+    const existing = tables.get(table);
+    if (existing) for (const c of columns) existing.add(c);
+    else tables.set(table, columns);
   }
+}
 
-  // Fold in ALTER TABLE ... ADD COLUMN from every migration.
+/** ALTER TABLE ... ADD COLUMN across every migration, folded into `tables`. */
+function foldInAddedColumns(tables) {
   for (const file of fs.readdirSync(path.join(ROOT, 'migrations'))) {
     if (!file.endsWith('.sql')) continue;
-    const text = fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8');
+    const text = withoutComments(fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8'));
     const alterRe =
       /ALTER TABLE (?:IF EXISTS )?(?:public\.)?(\w+)([\s\S]*?);/gi;
     let a;
@@ -132,8 +188,6 @@ function readSchema() {
       }
     }
   }
-
-  return tables;
 }
 
 // ───────────────────────────────────────────────── the enum types
@@ -160,7 +214,12 @@ function readEnums() {
     .sort();
 
   for (const file of files) {
-    const sql = fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8');
+    // Comments stripped here too, and for the same family of reasons: the
+    // enum matcher is non-greedy up to the first `)`, and a label comment
+    // reading "partner onboarding (prepare only)" closed the list early —
+    // two of the five permission sets simply vanished from this checker's
+    // view and were reported as drift against a schema that has them.
+    const sql = withoutComments(fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8'));
 
     for (const m of sql.matchAll(/CREATE TYPE (?:public\.)?(\w+) AS ENUM\s*\(([\s\S]*?)\)/gi)) {
       if (!labels.has(m[1])) {
@@ -184,7 +243,7 @@ function readEnums() {
   };
 
   for (const file of files) {
-    const sql = fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8');
+    const sql = withoutComments(fs.readFileSync(path.join(ROOT, 'migrations', file), 'utf8'));
 
     // CREATE TABLE bodies — same brace-matched read as readSchema().
     const createRe = /CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?(\w+)\s*\(/gi;
@@ -428,6 +487,17 @@ function checkEnumValue({ table, column, value, where, how }) {
  * value is then simply not checkable, which is the correct answer for it.
  */
 function objectLiteralPairs(body) {
+  const pairs = [];
+  for (const raw of splitTopLevel(body)) {
+    const part = raw.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    const m = /^(\w+)\s*:\s*(['\"])([^'\"\\]*)\2$/.exec(part);
+    if (m) pairs.push({ key: m[1], value: m[3] });
+  }
+  return pairs;
+}
+
+/** Splits an object-literal body on its top-level commas, strings respected. */
+function splitTopLevel(body) {
   const parts = [];
   let buf = '';
   let depth = 0;
@@ -457,14 +527,7 @@ function objectLiteralPairs(body) {
     buf += ch;
   }
   parts.push(buf);
-
-  const pairs = [];
-  for (const raw of parts) {
-    const part = raw.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    const m = /^(\w+)\s*:\s*(['"])([^'"\\]*)\2$/.exec(part);
-    if (m) pairs.push({ key: m[1], value: m[3] });
-  }
-  return pairs;
+  return parts;
 }
 
 /**
@@ -502,6 +565,34 @@ function objectLiteralFor(src, name, before) {
   return src.slice(last.index + last[0].length, i - 1);
 }
 
+/**
+ * Every top-level key of an object literal, whatever its value.
+ *
+ * `objectLiteralPairs` only yields pairs whose value is a string literal,
+ * because that is all it can judge. Column EXISTENCE needs more than that:
+ * `existing_farmer_id: conflict.existing.id` has a computed value, so the
+ * pair extractor skips it — and a typo in that key went unnoticed even after
+ * the table itself became visible to this checker.
+ *
+ * A spread (`...row`) contributes no readable key and is simply absent from
+ * the result, so the keys that CAN be read are still checked.
+ */
+function objectLiteralKeys(body) {
+  const out = [];
+  for (const raw of splitTopLevel(body)) {
+    const part = raw.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    if (!part || part.startsWith('...')) continue;
+    const named = /^(\w+)\s*:/.exec(part);
+    if (named) {
+      out.push(named[1]);
+      continue;
+    }
+    // Shorthand `{ status }` is a column too.
+    if (/^\w+$/.test(part)) out.push(part);
+  }
+  return out;
+}
+
 /** String literals passed to a filter: `.eq('col', 'value')`, `.in('col', ['a','b'])`. */
 function filterValues(argsText) {
   // Everything after the first top-level comma.
@@ -512,6 +603,24 @@ function filterValues(argsText) {
   // plain quoted strings are checkable.
   if (/\$\{/.test(rest)) return [];
   return [...rest.matchAll(/(['"])([^'"\\]*)\1/g)].map((m) => m[2]);
+}
+
+/**
+ * Do the columns an insert or update writes actually exist?
+ *
+ * PostgREST does refuse an unknown column at runtime, so this is not the
+ * difference between working and broken — it is the difference between
+ * finding out here and finding out when an agent in the field submits a
+ * farmer. The write paths are also the least-exercised ones: a typo in a
+ * rejection branch can sit unnoticed until the first real rejection.
+ */
+function checkWrittenColumns(table, known, keys, where, how) {
+  for (const key of keys) {
+    checks += 1;
+    if (!known.has(key)) {
+      findings.push({ where, table, column: `${key} (written by .${how}())` });
+    }
+  }
 }
 
 /**
@@ -550,6 +659,7 @@ function checkFragment({ table, known, fragment, base, rel, line, lineOf, src })
    * rejection branch nobody exercises until a real rejection happens.
    */
   for (const w of fragment.matchAll(/\.(insert|update|upsert)\(\s*\{([\s\S]*?)\}\s*[,)]/g)) {
+    checkWrittenColumns(table, known, objectLiteralKeys(w[2]), `${rel}:${line}`, w[1]);
     for (const pair of objectLiteralPairs(w[2])) {
       checkEnumValue({
         table,
@@ -566,6 +676,7 @@ function checkFragment({ table, known, fragment, base, rel, line, lineOf, src })
     for (const w of fragment.matchAll(/\.(insert|update|upsert)\(\s*(\w+)\s*[,)]/g)) {
       const body = objectLiteralFor(src, w[2], base);
       if (!body) continue;
+      checkWrittenColumns(table, known, objectLiteralKeys(body), `${rel}:${line}`, w[1]);
       for (const pair of objectLiteralPairs(body)) {
         checkEnumValue({
           table,

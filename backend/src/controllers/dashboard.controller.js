@@ -5,6 +5,7 @@ const { ok, notFound, forbidden } = require('../utils/response');
 const { sumColumn, fetchAllRows } = require('../utils/pagination');
 const { chunk } = require('../utils/profiles');
 const { loanPrincipal } = require('../services/credit-score');
+const { partnerVisibleIds } = require('../services/partner-access');
 const { summarizeFarms, toFarmList, cooperativeLandTotal } = require('../services/farms');
 const logger = require('../utils/logger');
 
@@ -98,7 +99,7 @@ async function adminDashboard(req, res) {
 
   const [
     farmers, cooperatives, agents, pendingApps, activeLoans, financingCounts, coopTiers, recentActivity,
-    pendingSettlements, pendingPurchases, disbursedSum, repaidSum,
+    pendingSettlements, pendingPurchases, openDuplicates, pendingDataRequests, disbursedSum, repaidSum,
   ] = await Promise.all([
     sb.from('farmers').select('id', { count: 'exact', head: true }),
     sb.from('cooperatives').select('id', { count: 'exact', head: true }),
@@ -116,6 +117,12 @@ async function adminDashboard(req, res) {
     // action-required queues
     sb.from('settlement_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     sb.from('wallet_transactions').select('id', { count: 'exact', head: true }).eq('source', 'cash_purchase').eq('status', 'pending'),
+    // Two queues added with the identity and partner-access work. Left off
+    // this list they would be invisible until someone thought to open the
+    // page — and an unanswered duplicate flag means a farmer cannot be
+    // registered at all.
+    sb.from('identity_duplicate_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    sb.from('partner_data_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     // FIXED — real money figures. These two were plain un-ranged selects
     // whose rows were summed in JS, so BOTH headline money numbers on the
     // admin dashboard were "the sum of the first 1000 rows" and stayed frozen
@@ -128,7 +135,7 @@ async function adminDashboard(req, res) {
     sumColumn(() => sb.from('repayment_records').select('amount_paid').eq('voided', false), 'amount_paid'),
   ]);
 
-  for (const r of [farmers, cooperatives, agents, pendingApps, activeLoans, coopTiers, recentActivity, pendingSettlements, pendingPurchases]) {
+  for (const r of [farmers, cooperatives, agents, pendingApps, activeLoans, coopTiers, recentActivity, pendingSettlements, pendingPurchases, openDuplicates, pendingDataRequests]) {
     if (r.error) throw r.error;
   }
   if (disbursedSum.error) throw disbursedSum.error;
@@ -174,6 +181,8 @@ async function adminDashboard(req, res) {
       agentApplications: pendingApps.count || 0,
       settlements: pendingSettlements.count || 0,
       purchaseProofs: pendingPurchases.count || 0,
+      duplicateFlags: openDuplicates.count || 0,
+      dataRequests: pendingDataRequests.count || 0,
     },
     // NEW — real money-flow snapshot
     money: {
@@ -188,7 +197,15 @@ async function partnerDashboard(req, res) {
   const sb = supabaseAdmin();
   const partnerId = req.user.partnerId;
 
-  const [forwarded, totalCoops, totalFarmers] = await Promise.all([
+  // FIXED — this used to count every cooperative and every farmer on the
+  // platform and label them "on the CoopScore network". Partners no longer
+  // browse the platform; they see what has been granted to them and what
+  // they are financing. A headline figure of 1,248 farmers, to an
+  // institution that has been given forty, is both wrong and a disclosure
+  // of the platform's size that nobody decided to make.
+  const visible = await partnerVisibleIds(sb, partnerId);
+
+  const [forwarded] = await Promise.all([
     // FIXED — a second query re-fetched the approved subset only to sum it,
     // duplicating rows already in `forwarded`. One read now, and every query
     // here had its error discarded (a failure rendered as an empty portfolio).
@@ -197,12 +214,8 @@ async function partnerDashboard(req, res) {
       .select('id, loan_amount, approved_amount, disbursed_amount, status, partner_decision, cooperative_id')
       .eq('forwarded_to_partner_id', partnerId)
       .limit(5000),
-    sb.from('cooperatives').select('id', { count: 'exact', head: true }),
-    sb.from('farmers').select('id', { count: 'exact', head: true }),
   ]);
-  for (const r of [forwarded, totalCoops, totalFarmers]) {
-    if (r.error) throw r.error;
-  }
+  if (forwarded.error) throw forwarded.error;
 
   const rows = forwarded.data || [];
   const totals = { requestsPending: 0, requestsApproved: 0, requestsRejected: 0, totalApprovedAmount: 0 };
@@ -271,8 +284,9 @@ async function partnerDashboard(req, res) {
   return ok(res, {
     totals: {
       ...totals,
-      cooperativesInSystem: totalCoops.count || 0,
-      farmersInSystem: totalFarmers.count || 0,
+      // Records this organisation may actually open.
+      cooperativesVisible: visible.cooperativeIds.size,
+      farmersVisible: visible.farmerIds.size,
     },
     money: {
       totalLoaned: totals.totalApprovedAmount,

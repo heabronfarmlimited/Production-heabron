@@ -2,10 +2,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, KeyRound, Pause, Play, Mail, MapPin, Phone } from 'lucide-react';
 import api from '@/lib/api';
-import { Card, Skeleton, StatusPill, MetricCard } from '@/components/ui/Card';
+import { Card, Code, Skeleton, StatusPill, MetricCard } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { formatNaira, formatDate, formatNumber, initials } from '@/lib/utils';
+import { PARTNER_TYPE_LABELS, ORG_ROLE_LABELS, DECISION_ROLE_LABELS } from '@/lib/brand';
 import toast from 'react-hot-toast';
 
 export default function PartnerDetailPage() {
@@ -60,7 +61,13 @@ export default function PartnerDetailPage() {
 
       <PageHeader
         title={partner.organization_name}
-        description={`Partner since ${formatDate(partner.created_at)}`}
+        description={[
+          PARTNER_TYPE_LABELS[partner.org_type] || 'Type not set',
+          partner.org_number ? `Organisation ${partner.org_number}` : null,
+          `Partner since ${formatDate(partner.created_at)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           <>
             <StatusPill status={partner.status} />
@@ -81,35 +88,62 @@ export default function PartnerDetailPage() {
       />
 
       {/* Organisation header card */}
-      <Card padded className="mb-6">
+      <Card className="mb-5">
         <div className="flex items-start gap-5">
           {partner.logo_url ? (
-            <img src={partner.logo_url} alt={partner.organization_name} className="size-20 rounded-2xl object-contain bg-bone p-2" />
+            <img src={partner.logo_url} alt="" className="size-16 rounded-md border border-slate-200 object-contain p-1" />
           ) : (
-            <div className="size-20 rounded-2xl bg-forest-50 text-forest-500 flex items-center justify-center font-display text-2xl font-semibold">
+            <div className="grid size-16 shrink-0 place-items-center rounded-md bg-forest-50 text-section font-semibold text-forest-700">
               {initials(partner.organization_name)}
             </div>
           )}
-          <div className="flex-1 grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+          <div className="grid flex-1 gap-4 text-base sm:grid-cols-2 lg:grid-cols-3">
             <KV icon={Mail} label="Email" value={partner.organization_email} />
             <KV icon={Phone} label="Phone" value={partner.contact_phone || '—'} />
             <KV icon={MapPin} label="Address" value={[partner.address, partner.state].filter(Boolean).join(', ') || '—'} />
+            <KV label="Registered name" value={partner.legal_name} />
+            <KV label="CAC registration" value={partner.cac_number} />
+            <KV label="Regulator licence" value={partner.regulator_licence} />
+            <KV
+              label="Licence expires"
+              value={partner.licence_expires_on ? formatDate(partner.licence_expires_on) : null}
+            />
+            <KV
+              label="Agreement"
+              value={
+                partner.agreement_starts_on
+                  ? `${formatDate(partner.agreement_starts_on)} – ${
+                      partner.agreement_ends_on ? formatDate(partner.agreement_ends_on) : 'open-ended'
+                    }`
+                  : null
+              }
+            />
           </div>
         </div>
       </Card>
 
+      {/*
+        * Who is in this organisation, and what each of them may do.
+        *
+        * Partner organisations have four roles now. A decision maker at a
+        * lender approves loans against Heabron's farmers, so which of their
+        * people holds that is Heabron's business and not only theirs — and
+        * an account that has never signed in is one to ask about.
+        */}
+      <PartnerTeam partnerId={partner.id} orgType={partner.org_type} />
+
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <MetricCard label="Linked users" value={formatNumber(partner.stats?.users || 0)} sub="Portal seats" />
-        <MetricCard label="Pending requests" value={formatNumber(partner.stats?.financing?.pending || 0)} sub="Awaiting their decision" />
-        <MetricCard label="Approved" value={formatNumber(partner.stats?.financing?.approved || 0)} tone="primary" sub="Requests they funded" />
-        <MetricCard label="Approved amount" value={formatNaira(partner.stats?.financing?.totalAmount || 0)} tone="accent" sub="Total requested value" />
+      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <MetricCard label="People" value={formatNumber(partner.stats?.users || 0)} sub="Accounts on this organisation" />
+        <MetricCard label="Waiting on them" value={formatNumber(partner.stats?.financing?.pending || 0)} sub="Forwarded, undecided" />
+        <MetricCard label="Approved" value={formatNumber(partner.stats?.financing?.approved || 0)} sub="Applications they funded" />
+        <MetricCard label="Committed" value={formatNaira(partner.stats?.financing?.totalAmount || 0)} sub="Approved principal" />
       </div>
 
       {/* FIXED — the page offered no way to reach the requests this partner has
           been forwarded; the stat tiles were a dead end. */}
       <Card padded>
-        <h3 className="font-display text-xl font-semibold mb-1">Forwarded financing</h3>
+        <h3 className="text-lead font-semibold mb-1">Forwarded financing</h3>
         <p className="text-sm text-smoke mb-4">
           Requests routed to {partner.organization_name} are managed from the financing queue.
         </p>
@@ -121,13 +155,70 @@ export default function PartnerDetailPage() {
   );
 }
 
+function PartnerTeam({ partnerId, orgType }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['admin-partner-team', partnerId],
+    queryFn: () => api.get(`/admin/partners/${partnerId}/team`),
+  });
+
+  const members = data?.members || [];
+
+  return (
+    <Card className="mb-5">
+      <h3 className="text-lead font-semibold text-ink">People</h3>
+      <p className="mt-0.5 text-base text-slate-600">
+        Everyone who can sign in as this organisation, and what their role lets them do.
+      </p>
+
+      {isError && (
+        <p className="mt-4 text-base text-rust-700">Could not load the people on this account.</p>
+      )}
+
+      {isLoading ? (
+        <div className="mt-4 space-y-2">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Skeleton key={i} className="h-12" />
+          ))}
+        </div>
+      ) : members.length === 0 ? (
+        <p className="mt-4 text-base text-slate-500">No accounts on this organisation yet.</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-slate-100">
+          {members.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-base font-medium text-ink">{m.name || 'Name not set'}</p>
+                <p className="truncate text-meta text-slate-500">{m.email}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                {m.publicId && <Code value={m.publicId} />}
+                <span className="text-base text-ink">
+                  {m.orgRole === 'decision' && orgType
+                    ? DECISION_ROLE_LABELS[orgType] || ORG_ROLE_LABELS.decision
+                    : ORG_ROLE_LABELS[m.orgRole] || 'Full access'}
+                </span>
+                <StatusPill status={m.status} />
+                <span className="w-36 text-right text-meta text-slate-500">
+                  {m.lastLoginAt ? `Last in ${formatDate(m.lastLoginAt)}` : 'Never signed in'}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function KV({ label, value, icon: Icon }) {
   return (
     <div>
-      <p className="text-xs text-smoke uppercase tracking-wider mb-0.5 flex items-center gap-1">
+      <p className="text-meta text-slate-500 mb-0.5 flex items-center gap-1">
         {Icon && <Icon className="size-3" />} {label}
       </p>
-      <p className="font-medium text-ink truncate">{value || '—'}</p>
+      <p className="truncate font-medium text-ink">
+        {value || <span className="font-normal text-slate-400">Not recorded</span>}
+      </p>
     </div>
   );
 }

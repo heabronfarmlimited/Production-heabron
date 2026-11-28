@@ -1,10 +1,10 @@
 import { Component, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 // Role flags come from the store (which derives them from the live /auth/me
 // role), so the raw role lists are not needed here.
 import { useAuth } from '@/lib/auth';
 import { AppShell } from '@/components/layout/AppShell';
-import { NAV_ADMIN, NAV_PARTNER } from '@/lib/brand';
+import { NAV_ADMIN, partnerNav, orgRoleAllows, ORG_ROLE_LABELS } from '@/lib/brand';
 
 import LoginPage from '@/pages/auth/LoginPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
@@ -30,6 +30,9 @@ import ProductionsPage from '@/pages/admin/ProductionsPage';
 import RepaymentsPage from '@/pages/admin/RepaymentsPage';
 import WalletsPage from '@/pages/admin/WalletsPage';
 import ActivityPage from '@/pages/admin/ActivityPage';
+import DuplicatesPage from '@/pages/admin/DuplicatesPage';
+import DataRequestsPage from '@/pages/admin/DataRequestsPage';
+import LoanSettingsPage from '@/pages/admin/LoanSettingsPage';
 import SettingsPage from '@/pages/shared/SettingsPage';
 import NotificationsPage from '@/pages/shared/NotificationsPage';
 
@@ -43,6 +46,10 @@ import PartnerPortfolioPage from '@/pages/partner/PartnerPortfolioPage';
 import PartnerWatchlistPage from '@/pages/partner/PartnerWatchlistPage';
 import PartnerCreditReportPage from '@/pages/partner/PartnerCreditReportPage';
 import PartnerProfilePage from '@/pages/partner/PartnerProfilePage';
+import PartnerOrganisationPage from '@/pages/partner/PartnerOrganisationPage';
+import PartnerDataAccessPage from '@/pages/partner/PartnerDataAccessPage';
+import PartnerTeamPage from '@/pages/partner/PartnerTeamPage';
+import PartnerModulePage from '@/pages/partner/PartnerModulePage';
 
 /**
  * FIXED — there was no error boundary anywhere in the tree, so any render-time
@@ -68,13 +75,13 @@ class ErrorBoundary extends Component {
     if (!this.state.error) return this.props.children;
     return (
       <div className="min-h-screen flex items-center justify-center bg-bone px-6">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-card p-8 text-center">
-          <h1 className="font-display text-2xl font-semibold text-ink">Something went wrong</h1>
+        <div className="max-w-md w-full bg-white rounded-2xl p-8 text-center">
+          <h1 className="text-section font-semibold text-ink">Something went wrong</h1>
           <p className="text-smoke mt-3 text-sm">
             This screen hit an unexpected error. Reloading usually clears it — if it keeps
             happening, send the details below to support.
           </p>
-          <pre className="mt-4 text-left text-[11px] bg-bone rounded-lg p-3 overflow-x-auto text-smoke">
+          <pre className="mt-4 text-left text-meta bg-bone rounded-lg p-3 overflow-x-auto text-smoke">
             {String(this.state.error?.message || this.state.error)}
           </pre>
           <button type="button" onClick={() => window.location.reload()} className="btn-primary mt-6 inline-flex">
@@ -98,8 +105,8 @@ function NoAccess({ role }) {
   const { logout } = useAuth();
   return (
     <div className="min-h-screen flex items-center justify-center bg-bone px-6">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-card p-8 text-center">
-        <h1 className="font-display text-2xl font-semibold text-ink">No portal access</h1>
+      <div className="max-w-md w-full bg-white rounded-2xl p-8 text-center">
+        <h1 className="text-section font-semibold text-ink">No portal access</h1>
         <p className="text-smoke mt-3 text-sm">
           Your account doesn&apos;t have an admin or partner role
           {role ? <> (current role: <span className="font-mono text-ink">{String(role)}</span>)</> : ' (no role assigned)'}.
@@ -137,6 +144,20 @@ function RequireAdmin({ children }) {
   return children;
 }
 
+/**
+ * The partner shell, with the menu its organisation type calls for.
+ *
+ * A lender, an insurer, a supplier and a processor used to be handed the
+ * same seven links because every partner user held the same role. The type
+ * now chooses the menu; an organisation without one falls back to the lender
+ * menu, because the organisations that predate partner types have been using
+ * exactly that and an empty sidebar would be a worse answer.
+ */
+function PartnerShell() {
+  const { partner } = useAuth();
+  return <AppShell nav={partnerNav(partner?.orgType, partner?.orgRole)} audience="partner" />;
+}
+
 function RequirePartner({ children }) {
   const { user, loading, isPartner, isAdmin, mustChangePassword } = useAuth();
   const location = useLocation();
@@ -150,6 +171,35 @@ function RequirePartner({ children }) {
     return <NoAccess role={user.role} />;
   }
   return children;
+}
+
+/**
+ * A page this person's job in their organisation does not include.
+ *
+ * The sidebar already leaves these links out, which covers the honest case.
+ * This covers the other one: a bookmark, a pasted link, a colleague's URL in
+ * an email. The API refuses the same requests, so this is the explanation
+ * rather than the control — and it names the role, because "forbidden" sends
+ * someone to Heabron's support address when a word with their own
+ * administrator would fix it.
+ */
+function RequireOrgRole({ path, children }) {
+  const { partner } = useAuth();
+  if (orgRoleAllows(partner?.orgRole, path)) return children;
+
+  return (
+    <div className="mx-auto max-w-[52ch] py-16">
+      <h1 className="page-title">Not part of your role</h1>
+      <p className="mt-3 text-base text-slate-600">
+        You are signed in as {ORG_ROLE_LABELS[partner?.orgRole] || 'a member'} at{' '}
+        {partner?.organizationName || 'this organisation'}, and this page belongs to another role.
+        Your organisation&rsquo;s administrator can ask Heabron to change it.
+      </p>
+      <Link to="/partner" className="mt-5 inline-block text-base font-medium text-forest-700 underline">
+        Back to the dashboard
+      </Link>
+    </div>
+  );
 }
 
 function RootRedirect() {
@@ -203,7 +253,9 @@ export default function App() {
         <Route path="financing/:requestId" element={<FinancingDetailPage />} />
         <Route path="partners" element={<PartnersPage />} />
         <Route path="partners/:partnerId" element={<PartnerDetailPage />} />
+        <Route path="data-requests" element={<DataRequestsPage />} />
         <Route path="benchmarks" element={<BenchmarksPage />} />
+        <Route path="loan-limits" element={<LoanSettingsPage />} />
         {/* These four were served by the backend with no screen calling
             them, so yield verification, repayment voiding, agent change
             requests and the consent register were all unreachable. */}
@@ -211,6 +263,7 @@ export default function App() {
         <Route path="repayments" element={<RepaymentsPage />} />
         <Route path="deliveries" element={<DeliveriesPage />} />
         <Route path="change-requests" element={<ChangeRequestsPage />} />
+        <Route path="duplicates" element={<DuplicatesPage />} />
         <Route path="consent" element={<ConsentPage />} />
         <Route path="wallets" element={<WalletsPage />} />
         <Route path="activity" element={<ActivityPage />} />
@@ -226,7 +279,7 @@ export default function App() {
         path="/partner"
         element={
           <RequirePartner>
-            <AppShell nav={NAV_PARTNER} audience="partner" />
+            <PartnerShell />
           </RequirePartner>
         }
       >
@@ -236,10 +289,53 @@ export default function App() {
         <Route path="search" element={<PartnerSearchPage />} />
         <Route path="financing" element={<PartnerFinancingPage />} />
         <Route path="financing/:requestId" element={<PartnerFinancingDetailPage />} />
-        <Route path="portfolio" element={<PartnerPortfolioPage />} />
+        <Route
+          path="portfolio"
+          element={
+            <RequireOrgRole path="/partner/portfolio">
+              <PartnerPortfolioPage />
+            </RequireOrgRole>
+          }
+        />
         <Route path="watchlist" element={<PartnerWatchlistPage />} />
         <Route path="reports/farmer/:farmerId" element={<PartnerCreditReportPage type="farmer" />} />
         <Route path="reports/cooperative/:cooperativeId" element={<PartnerCreditReportPage type="cooperative" />} />
+        {/*
+          * Asking Heabron for records, and seeing what has been released.
+          * Partners browse nothing by default — this is the only way in.
+          */}
+        <Route
+          path="data-requests"
+          element={
+            <RequireOrgRole path="/partner/data-requests">
+              <PartnerDataAccessPage />
+            </RequireOrgRole>
+          }
+        />
+
+        {/* The organisation itself. */}
+        <Route path="team" element={<PartnerTeamPage />} />
+        <Route
+          path="organisation"
+          element={
+            <RequireOrgRole path="/partner/organisation">
+              <PartnerOrganisationPage />
+            </RequireOrgRole>
+          }
+        />
+
+        {/*
+          * Modules each organisation type will get and does not have yet.
+          * Registered so the sidebar link lands on an explanation instead of
+          * bouncing silently back to the dashboard through the catch-all.
+          */}
+        <Route path="policies" element={<PartnerModulePage module="policies" />} />
+        <Route path="claims" element={<PartnerModulePage module="claims" />} />
+        <Route path="catalogue" element={<PartnerModulePage module="catalogue" />} />
+        <Route path="orders" element={<PartnerModulePage module="orders" />} />
+        <Route path="intake" element={<PartnerModulePage module="intake" />} />
+        <Route path="batches" element={<PartnerModulePage module="batches" />} />
+
         <Route path="notifications" element={<NotificationsPage audience="partner" />} />
         <Route path="settings" element={<PartnerProfilePage />} />
         <Route path="*" element={<Navigate to="/partner" replace />} />

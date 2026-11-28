@@ -63,6 +63,26 @@ const UNIQUE_CONSTRAINTS = {
     message:
       'That farmer already has a main farm. Promote the new one instead of adding a second main farm.',
   },
+  /**
+   * The identity indexes, as a backstop only.
+   *
+   * The farmer controller catches these first and answers with the same
+   * wording plus a flag in the Data quality queue, which is the path that
+   * should normally run. These entries exist for any route that writes a
+   * farmer without going through that code — an import, a correction tool, a
+   * path added later — so the worst case is a clear message rather than
+   * "That record already exists".
+   */
+  uq_farmers_bvn_hash: {
+    field: 'bvn',
+    message:
+      'That BVN is already registered to another farmer. Check the digits with the farmer; an administrator can review it if they are correct.',
+  },
+  uq_farmers_nin_hash: {
+    field: 'nin',
+    message:
+      'That NIN is already registered to another farmer. Check the digits with the farmer; an administrator can review it if they are correct.',
+  },
   uq_consent_one_active: {
     field: null,
     message: 'That record already has an active consent. Withdraw it before recording another.',

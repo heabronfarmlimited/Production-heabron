@@ -441,12 +441,35 @@ test('config: a properly configured deployment boots and reports production', ()
     SUPABASE_URL: 'https://x.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'key',
     RESEND_API_KEY: 're_test_key',
+    IDENTITY_HASH_PEPPER: 'pepper-for-the-test',
   });
 
   assert.equal(threw, null);
   assert.equal(config.isProd, true);
   assert.equal(config.isDeployed, true);
   assert.equal(config.jwt.secret, GOOD_SECRET);
+  assert.equal(config.identity.hashPepper, 'pepper-for-the-test');
+});
+
+test('config: a deployment without the identity pepper is refused', () => {
+  /**
+   * Not a nicety. Without the pepper the BVN gate cannot compute a hash, so
+   * either every farmer write fails or — if it were ever defaulted —
+   * duplicate detection stops with nothing in the logs to say so. The second
+   * outcome is the dangerous one, and refusing to boot is what rules it out.
+   */
+  const { threw, logs } = loadConfigWithEnv({
+    VERCEL: '1',
+    VERCEL_ENV: 'production',
+    NODE_ENV: 'production',
+    JWT_SECRET: GOOD_SECRET,
+    SUPABASE_URL: 'https://x.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'key',
+    RESEND_API_KEY: 're_test_key',
+  });
+
+  assert.ok(threw, 'a deployment missing IDENTITY_HASH_PEPPER must not start');
+  assert.match(logs.join('\n'), /IDENTITY_HASH_PEPPER/);
 });
 
 test('config: local development still boots without a secret, but warns', () => {
@@ -719,11 +742,16 @@ test('credit score: a missing due date falls back to disbursement + window', () 
 });
 
 test('credit score: tier bands are contiguous and bounded (model v3.0)', () => {
-  // Bands from the technical specification, sections 5 and 8:
-  //   A 90-100 | B 85-89 | C 75-84 | D 0-74
+  // Bands as set by the loan recommendation document:
+  //   A 95-100 | B 85-94 | C 75-84 | D 0-74
+  //
+  // A moved from 90 to 95. It is the only grade that unlocks the full land
+  // ceiling and a 2x step-up, so the bar for it is now higher. The document
+  // leaves the C and D cut-offs "to be confirmed", so those stand.
   assert.equal(score.tierForScore(100), 'A');
-  assert.equal(score.tierForScore(90), 'A');
-  assert.equal(score.tierForScore(89.9), 'B');
+  assert.equal(score.tierForScore(95), 'A');
+  assert.equal(score.tierForScore(94.9), 'B');
+  assert.equal(score.tierForScore(90), 'B', 'a score of 90 is no longer Tier A');
   assert.equal(score.tierForScore(85), 'B');
   assert.equal(score.tierForScore(84.9), 'C');
   assert.equal(score.tierForScore(75), 'C');

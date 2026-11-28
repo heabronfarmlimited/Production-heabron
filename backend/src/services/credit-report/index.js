@@ -315,7 +315,22 @@ function buildProductionRecord(productions, deliveries) {
  * estimate falls back to the cooperative's recorded price and says which was
  * used — a lender must be able to see whether a number is measured or assumed.
  */
-function buildCapacity({ productionRecord, deliveries, firstLoanCapNgn }) {
+/**
+ * How much this farmer's own production could support, as context beside
+ * the recommended limit.
+ *
+ * `illustrative: true` on the way out, and meant it: this is an estimate
+ * from recorded sales, not an offer. The recommended limit is the number
+ * that carries authority, and when that limit is zero this block must not
+ * quietly supply a different one.
+ */
+function buildCapacity({
+  productionRecord,
+  deliveries,
+  loanLimitNgn,
+  loanLimitStatus,
+  loanLimitReason,
+}) {
   const seasonsWithActual = productionRecord.seasons.filter((s) => s.actualKg != null);
   const averageSeasonalKg = seasonsWithActual.length
     ? seasonsWithActual.reduce((s, r) => s + r.actualKg, 0) / seasonsWithActual.length
@@ -328,12 +343,29 @@ function buildCapacity({ productionRecord, deliveries, firstLoanCapNgn }) {
 
   const estimatedSeasonalSales = observedPrice ? averageSeasonalKg * observedPrice : null;
 
-  // 30% of estimated seasonal sales, or the first-loan cap, whichever is lower.
+  // 30% of estimated seasonal sales, capped by the recommended limit.
+  //
+  // When the recommended limit is zero the cap is zero, and that is the
+  // answer: a farmer who has earned nothing is not offered 30% of their
+  // sales as a consolation figure.
   const thirtyPercent = estimatedSeasonalSales ? estimatedSeasonalSales * 0.3 : null;
-  const starterLimit =
-    thirtyPercent != null ? Math.min(thirtyPercent, firstLoanCapNgn) : firstLoanCapNgn;
+  const cap = num(loanLimitNgn);
+  const starterLimit = thirtyPercent != null ? Math.min(thirtyPercent, cap) : cap;
+
+  const basis = () => {
+    if (cap <= 0) {
+      return (
+        loanLimitReason ||
+        `No recommended limit (${loanLimitStatus}) — nothing can be offered on this basis.`
+      );
+    }
+    return thirtyPercent != null
+      ? 'Lower of 30% of estimated seasonal sales and the recommended limit'
+      : 'The recommended limit (sales could not be estimated)';
+  };
 
   return {
+    loanLimitStatus,
     averageSeasonalYieldKg: round2(averageSeasonalKg),
     seasonsUsed: seasonsWithActual.length,
     pricePerKgNgn: observedPrice ? round2(observedPrice) : null,
@@ -342,10 +374,7 @@ function buildCapacity({ productionRecord, deliveries, firstLoanCapNgn }) {
       : 'No delivery prices recorded — sales cannot be estimated',
     estimatedSeasonalSalesNgn: estimatedSeasonalSales ? Math.round(estimatedSeasonalSales) : null,
     starterLimitNgn: Math.round(starterLimit),
-    starterLimitBasis:
-      thirtyPercent != null
-        ? 'Lower of 30% of estimated seasonal sales and the first-loan cap'
-        : 'First-loan cap (sales could not be estimated)',
+    starterLimitBasis: basis(),
     productionCostNgn: null,
     productionCostBasis: 'Not collected — requires a farmer cost survey',
     illustrative: true,
@@ -480,7 +509,22 @@ async function buildFarmerReport(farmerId, { issuedAt = new Date().toISOString()
   const capacity = buildCapacity({
     productionRecord,
     deliveries,
-    firstLoanCapNgn: num(score?.recommended_loan_max) || 300000,
+    /**
+     * FIXED — this was `num(score?.recommended_loan_max) || 300000`.
+     *
+     * Under the earned-limit rules a farmer who has repaid nothing, or whose
+     * farm no agent has measured, correctly has a maximum of zero — and
+     * `0 || 300000` turned every one of them into a N300,000 cap on a
+     * lender's report. That is the exact failure the loan document exists to
+     * remove, arrived at from the other direction: a confident number with
+     * no evidence behind it, and now the only number on the card.
+     *
+     * The status comes with it so the block can say why there is no figure
+     * rather than invent one.
+     */
+    loanLimitNgn: num(score?.recommended_loan_max),
+    loanLimitStatus: score?.recommended_loan_status || 'unscored',
+    loanLimitReason: score?.recommended_loan_reason || null,
   });
 
   const issued = new Date(issuedAt);

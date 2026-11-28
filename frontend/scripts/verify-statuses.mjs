@@ -94,3 +94,86 @@ test('every page that filters on status goes through the guard', () => {
       + 'so a mistyped value would reach the database again',
   );
 });
+
+/**
+ * The failure this file's own guard could not catch.
+ *
+ * `statusTabs` refuses an unknown TYPE by throwing — and the pages call it at
+ * module scope, so the throw happens while the page is being imported, before
+ * React renders anything. The error boundary never sees it. The result is a
+ * white screen with a console message, which is worse than the 400 this file
+ * was written to prevent.
+ *
+ * It happened: two new admin pages named `duplicate_flag_status` and
+ * `partner_data_request_status`, which are real Postgres enums that had not
+ * been added here, and both pages blanked. Lint passed, the build passed,
+ * and the contract check passed, because nothing executed the import.
+ */
+test('every status type a page names actually exists', () => {
+  const walk = (dir, out = []) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (/\.jsx?$/.test(entry)) out.push(full);
+    }
+    return out;
+  };
+
+  const unknown = [];
+  for (const file of walk(join(frontendRoot, 'src'))) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/\bstatus(?:Tabs|Values|Filter)\(\s*'([^']+)'/g)) {
+      if (!Object.hasOwn(STATUS_LABELS, m[1])) {
+        unknown.push(`${file.replace(`${frontendRoot}/`, '')}: ${m[1]}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    unknown,
+    [],
+    'these call statusTabs/statusValues/statusFilter with a type that is not in '
+      + 'STATUS_LABELS — the page throws on import and renders a white screen. '
+      + 'Add the type with the labels from the backend’s src/utils/enums.js.',
+  );
+});
+
+/**
+ * The claim at the top of statuses.js, made true.
+ *
+ * That comment said the contract check compares this file against the
+ * backend's `src/utils/enums.js`. It did not — it checks routes. A label
+ * added to a Postgres enum and not here is still a 400 waiting to happen, so
+ * the comparison is done here instead.
+ */
+test('every shared type matches the backend, label for label', () => {
+  const enumsPath = resolve(frontendRoot, '..', 'backend', 'src', 'utils', 'enums.js');
+  let backend;
+  try {
+    backend = readFileSync(enumsPath, 'utf8');
+  } catch {
+    // The frontend is deployed on its own. Skipping is correct there; the
+    // backend's own gate covers the same ground from the other side.
+    return;
+  }
+
+  // Comments out before parsing: a `)` or a comma inside one has truncated a
+  // label list in this repo before.
+  const bare = backend
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+  const mismatches = [];
+  for (const [type, labels] of Object.entries(STATUS_LABELS)) {
+    const m = bare.match(new RegExp(`\\b${type}\\s*:\\s*\\[([^\\]]*)\\]`));
+    if (!m) {
+      mismatches.push(`${type}: not in the backend's ENUM_LABELS`);
+      continue;
+    }
+    const theirs = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+    const ours = [...labels];
+    if (theirs.slice().sort().join(',') !== ours.slice().sort().join(',')) {
+      mismatches.push(`${type}: frontend [${ours}] vs backend [${theirs}]`);
+    }
+  }
+  assert.deepEqual(mismatches, [], 'STATUS_LABELS has drifted from the database');
+});

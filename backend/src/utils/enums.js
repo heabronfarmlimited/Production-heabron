@@ -44,6 +44,26 @@ const ENUM_LABELS = Object.freeze({
   consent_entity_type: ['cooperative', 'farmer'],
   consent_status: ['active', 'pending_verification', 'withdrawn', 'superseded'],
   consent_otp_status: ['verified', 'pending', 'failed', 'not_required'],
+  partner_data_request_status: ['pending', 'approved', 'partially_approved', 'declined', 'cancelled'],
+  partner_grant_scope: ['farmer', 'cooperative'],
+  loan_limit_status: ['earned', 'starter', 'unscored', 'review', 'frozen'],
+  duplicate_flag_kind: ['bvn', 'nin'],
+  duplicate_flag_status: ['open', 'released', 'rejected', 'overridden'],
+  partner_org_type: ['financial_institution', 'insurance', 'supplier', 'processor'],
+  partner_org_role: ['org_admin', 'decision', 'analyst', 'finance_officer'],
+  admin_permission_set: ['operations', 'finance', 'partnerships', 'data_quality', 'reporting'],
+  auth_event_type: [
+    'login_success',
+    'login_failure',
+    'logout',
+    'password_change',
+    'password_reset_requested',
+    'password_reset_completed',
+    'token_refresh',
+    'session_expired',
+    'otp_challenge',
+    'otp_failure',
+  ],
 });
 
 /**

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Ban, Receipt, AlertTriangle } from 'lucide-react';
+import { Ban, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -138,7 +138,6 @@ export default function RepaymentsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Credit scoring"
         title="Repayments"
         description="Every payment recorded against a loan. Voiding one removes it from the credit score without deleting the record."
       />
@@ -181,7 +180,6 @@ export default function RepaymentsPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={Receipt}
             title="No repayments"
             description="Payments recorded by field agents against active loans appear here."
           />
@@ -301,7 +299,7 @@ function RepaymentModal({ repayment, onClose, onVoid, submitting }) {
 
           {r.notes && (
             <Card padded>
-              <p className="eyebrow mb-1">Notes</p>
+              <p className="section-title mb-1">Notes</p>
               <p className="text-sm text-ink">{r.notes}</p>
             </Card>
           )}
@@ -309,7 +307,7 @@ function RepaymentModal({ repayment, onClose, onVoid, submitting }) {
           {/* Why it was voided, for the person auditing it later. */}
           {r.voided && (
             <Card padded className="border-red-200 bg-red-50/40">
-              <p className="eyebrow mb-1">Void reason</p>
+              <p className="section-title mb-1">Void reason</p>
               <p className="text-sm text-ink">{r.void_reason || 'No reason recorded.'}</p>
               {r.voided_at && (
                 <p className="text-xs text-smoke mt-1">{formatDateTime(r.voided_at)}</p>

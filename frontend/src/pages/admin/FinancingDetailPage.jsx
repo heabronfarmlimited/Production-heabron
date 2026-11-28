@@ -64,7 +64,6 @@ export default function FinancingDetailPage() {
       </button>
 
       <PageHeader
-        eyebrow="Financing request"
         title={coop?.name || 'Cooperative request'}
         description={`Submitted ${relativeTime(req.created_at)}`}
         actions={<StatusPill status={req.status} />}
@@ -73,18 +72,18 @@ export default function FinancingDetailPage() {
       {/* Summary card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <Card>
-          <p className="eyebrow mb-1">Amount</p>
+          <p className="section-title mb-1">Amount</p>
           <p className="font-display text-3xl font-semibold">{formatNaira(req.loan_amount)}</p>
           {req.approved_amount && <p className="text-xs text-smoke mt-1">Approved: {formatNaira(req.approved_amount)}</p>}
         </Card>
         <Card>
-          <p className="eyebrow mb-1">Purpose</p>
+          <p className="section-title mb-1">Purpose</p>
           <p className="font-medium">{req.purpose}</p>
           {/* FIXED — printed the raw enum, e.g. "all_year season". */}
           <p className="text-xs text-smoke mt-1">{SEASON_LABELS[req.season] || humanize(req.season) || 'Season n/a'} · {req.repayment_window_days ?? '—'} day window</p>
         </Card>
         <Card>
-          <p className="eyebrow mb-1">Borrower tier</p>
+          <p className="section-title mb-1">Borrower tier</p>
           <TierPill tier={coop?.cooperative_tier} />
           {coop?.average_credit_score != null && <p className="text-xs text-smoke mt-1">Avg score {formatScore(coop.average_credit_score)}</p>}
         </Card>
@@ -132,8 +131,8 @@ export default function FinancingDetailPage() {
 
       {/* Details */}
       <Card padded className="mb-6">
-        <p className="eyebrow mb-1">Request</p>
-        <h3 className="font-display text-xl font-semibold mb-4">Details</h3>
+        <p className="section-title mb-1">Request</p>
+        <h3 className="text-lead font-semibold mb-4">Details</h3>
         <dl className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <KV label="Cooperative" value={coop?.name} />
           <KV label="Cooperative state" value={coop?.state} />
@@ -149,8 +148,8 @@ export default function FinancingDetailPage() {
 
       {/* Repayments */}
       <Card padded>
-        <p className="eyebrow mb-1">Repayments</p>
-        <h3 className="font-display text-xl font-semibold mb-4">Repayment history</h3>
+        <p className="section-title mb-1">Repayments</p>
+        <h3 className="text-lead font-semibold mb-4">Repayment history</h3>
         {!Array.isArray(req.repayment_records) || req.repayment_records.length === 0 ? (
           <p className="text-sm text-smoke py-6 text-center">No repayments recorded yet.</p>
         ) : (
@@ -192,7 +191,7 @@ export default function FinancingDetailPage() {
 function KV({ label, value }) {
   return (
     <div>
-      <p className="text-xs text-smoke uppercase tracking-wider mb-0.5">{label}</p>
+      <p className="text-meta text-slate-500 mb-0.5">{label}</p>
       <p className="font-medium text-ink">{value || '—'}</p>
     </div>
   );

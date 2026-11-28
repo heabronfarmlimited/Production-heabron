@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, X, Sprout, AlertTriangle } from 'lucide-react';
+import { Check, X, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -172,7 +172,6 @@ export default function ProductionsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Credit scoring"
         title="Yield Verification"
         description="Production an agent recorded, awaiting verification. A verified yield is what the production score is built on."
       />
@@ -221,7 +220,6 @@ export default function ProductionsPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={Sprout}
             title={`No ${
               verificationStatus
                 ? `${(TABS.find(([v]) => v === verificationStatus)?.[1] ?? '').toLowerCase()} `
@@ -346,7 +344,7 @@ function ProductionModal({ production, onClose, onDecide, submitting }) {
 
         {/* The figure the score is built from, and how it compares. */}
         <Card padded>
-          <p className="eyebrow mb-2">What the score sees</p>
+          <p className="section-title mb-2">What the score sees</p>
           <div className="grid grid-cols-3 gap-4 text-sm">
             <div>
               <dt className="text-xs text-smoke mb-0.5">Yield per hectare</dt>
@@ -388,7 +386,7 @@ function ProductionModal({ production, onClose, onDecide, submitting }) {
               {formatScore(perHectare, 2)} t/ha is outside any plausible range for a
               smallholder plot. Check the land size and the yield units before
               verifying — a misplaced decimal here moves the farmer&rsquo;s score
-              by tiers.
+              by whole grades.
             </p>
           )}
 
@@ -404,7 +402,7 @@ function ProductionModal({ production, onClose, onDecide, submitting }) {
 
         {p.notes && (
           <Card padded>
-            <p className="eyebrow mb-1">Agent&rsquo;s notes</p>
+            <p className="section-title mb-1">Agent&rsquo;s notes</p>
             <p className="text-sm text-ink">{p.notes}</p>
           </Card>
         )}
@@ -434,7 +432,7 @@ function ProductionModal({ production, onClose, onDecide, submitting }) {
 
         {p.verification_notes && !isPending && (
           <Card padded>
-            <p className="eyebrow mb-1">Verification notes</p>
+            <p className="section-title mb-1">Verification notes</p>
             <p className="text-sm text-ink">{p.verification_notes}</p>
           </Card>
         )}

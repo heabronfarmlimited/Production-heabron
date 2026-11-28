@@ -1,6 +1,7 @@
-import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
+
+import { cn } from '@/lib/utils';
 
 function useNavigateSafe() {
   try {
@@ -18,52 +19,147 @@ export function Card({ className, children, padded = true, ...rest }) {
   );
 }
 
-export function TierPill({ tier, className }) {
-  if (!tier) return <span className={cn('pill-neutral', className)}>—</span>;
-  const map = { A: 'pill-A', B: 'pill-B', C: 'pill-C', D: 'pill-D' };
-  return <span className={cn(map[tier] || 'pill-neutral', className)}>Tier {tier}</span>;
-}
+/**
+ * A credit grade.
+ *
+ * The one piece of boldness in the system. A lender opens a farmer's record
+ * to read exactly this, so it is set as a square letter mark rather than a
+ * pill — distinct in shape from every status in the product, so the eye
+ * finds it without reading.
+ */
+export function TierPill({ tier, className, showLabel = true }) {
+  const grade = tier ? String(tier).toUpperCase() : null;
+  const cls = { A: 'grade-A', B: 'grade-B', C: 'grade-C', D: 'grade-D' }[grade] || 'grade-none';
 
-export function StatusPill({ status, className }) {
-  const map = {
-    active: 'status-active',
-    pending: 'status-pending',
-    rejected: 'status-rejected',
-    suspended: 'status-suspended',
-    approved: 'status-active',
-    disbursed: 'status-active',
-    completed: 'status-active',
-    // FIXED — verification_status ('verified' | 'mismatch' | 'failed') and
-    // wallet transaction_status were rendered with the grey neutral pill, so a
-    // verified NIN looked identical to an unknown one.
-    verified: 'status-active',
-    mismatch: 'status-pending',
-    failed: 'status-rejected',
-    reversed: 'status-rejected',
-    frozen: 'status-suspended',
-  };
-  // FIXED — a null/undefined status rendered an empty pill. Show an em-dash.
-  if (status === null || status === undefined || status === '') {
-    return <span className={cn('pill-neutral', className)}>—</span>;
+  if (!showLabel) {
+    return (
+      <span className={cn(cls, className)} title={grade ? `Grade ${grade}` : 'Not yet graded'}>
+        {grade || '–'}
+      </span>
+    );
   }
+
   return (
-    <span className={cn(map[status] || 'pill-neutral', 'capitalize', className)}>
-      {String(status).replace(/_/g, ' ')}
+    <span className={cn('inline-flex items-center gap-2', className)}>
+      <span className={cls}>{grade || '–'}</span>
+      {/*
+       * "Not yet scored", never "Tier D with a score of zero". A farmer who
+       * has not been assessed is not the same as a farmer assessed badly,
+       * and showing the worst grade for missing data is a judgement the
+       * platform has not actually made.
+       */}
+      <span className="text-meta text-slate-600">{grade ? `Grade ${grade}` : 'Not yet scored'}</span>
     </span>
   );
 }
 
-export function EmptyState({ icon: Icon, title, description, action }) {
+/**
+ * Every state in the product, in one shape.
+ *
+ * Four tones and nothing else: settled, waiting on someone, stopped, or
+ * inactive. A dot carries the colour so the label itself stays near-black
+ * and readable, and the mark is square-cornered so it never competes with
+ * the grade.
+ */
+const STATE_TONE = {
+  // Settled, verified, done.
+  active: 'good',
+  approved: 'good',
+  verified: 'good',
+  completed: 'good',
+  disbursed: 'good',
+  paid: 'good',
+  earned: 'good',
+  granted: 'good',
+
+  // Waiting on a person.
+  pending: 'wait',
+  pending_verification: 'wait',
+  partially_approved: 'wait',
+  mismatch: 'wait',
+  review: 'wait',
+  starter: 'wait',
+  open: 'wait',
+  overdue: 'wait',
+
+  // Stopped.
+  rejected: 'stop',
+  failed: 'stop',
+  reversed: 'stop',
+  defaulted: 'stop',
+  frozen: 'stop',
+  suspended: 'stop',
+  withdrawn: 'stop',
+
+  // Nothing has happened yet.
+  unscored: 'idle',
+  superseded: 'idle',
+  cancelled: 'idle',
+  released: 'idle',
+  overridden: 'idle',
+};
+
+const TONE_CLASS = {
+  good: 'state-good',
+  wait: 'state-wait',
+  stop: 'state-stop',
+  idle: 'state-idle',
+};
+
+const DOT_CLASS = {
+  good: 'bg-forest-500',
+  wait: 'bg-amber-400',
+  stop: 'bg-rust-500',
+  idle: 'bg-slate-400',
+};
+
+/** Sentence case, with the underscores a database column leaves behind. */
+function readable(value) {
+  const text = String(value).replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function StatusPill({ status, label, className }) {
+  if (status === null || status === undefined || status === '') {
+    return <span className={cn('state-idle', className)}>Not set</span>;
+  }
+  const tone = STATE_TONE[status] || 'idle';
   return (
-    <div className="text-center py-12 md:py-16">
-      {Icon && (
-        <div className="size-16 mx-auto rounded-2xl bg-forest-50 text-forest-500 flex items-center justify-center mb-4">
-          <Icon className="size-8" />
-        </div>
+    <span className={cn(TONE_CLASS[tone], className)}>
+      <span className={cn('state-dot', DOT_CLASS[tone])} aria-hidden="true" />
+      {label || readable(status)}
+    </span>
+  );
+}
+
+/**
+ * A reference code.
+ *
+ * Public IDs, registration numbers and request references get read out over
+ * the phone and compared character by character. A fixed advance is what
+ * makes a transposed digit visible, which is the one place a monospace face
+ * earns its keep in this interface.
+ */
+export function Code({ value, className }) {
+  if (!value) return <span className="text-slate-400">—</span>;
+  return <span className={cn('code', className)}>{value}</span>;
+}
+
+/**
+ * An empty screen is an invitation, not an apology.
+ *
+ * The icon tile is gone: a large decorative glyph above every empty table
+ * was the same furniture repeated whatever the screen, and it pushed the one
+ * useful sentence below the fold on a laptop.
+ */
+export function EmptyState({ title, description, action }) {
+  return (
+    <div className="px-6 py-14 text-center">
+      <p className="text-lead font-semibold text-ink">{title}</p>
+      {description && (
+        <p className="mx-auto mt-1.5 max-w-[46ch] text-base text-slate-600">{description}</p>
       )}
-      <h3 className="font-display text-xl font-semibold text-ink">{title}</h3>
-      {description && <p className="text-sm text-smoke mt-1 max-w-md mx-auto">{description}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
   );
 }
@@ -72,59 +168,80 @@ export function Skeleton({ className }) {
   return <div className={cn('skeleton', className)} />;
 }
 
-export function MetricCard({ label, value, sub, tone = 'default', icon: Icon, to, onClick }) {
+/**
+ * A figure on a dashboard.
+ *
+ * The number leads and the label sits under it, because someone scanning a
+ * row of these is looking for the value and reads the label only once they
+ * have found something interesting. The old version put a tracked ALL-CAPS
+ * label above the number and an icon tile beside it; the icon said nothing
+ * the label did not.
+ */
+export function MetricCard({ label, value, sub, tone = 'default', to, onClick }) {
   const navigate = useNavigateSafe();
-  const clickable = !!(to || onClick);
-  const tones = {
-    default: 'bg-white',
-    primary: 'bg-forest-500 text-white',
-    accent: 'bg-harvest-50',
-  };
-  const labelTone = tone === 'primary' ? 'text-forest-50' : 'text-smoke';
+  const clickable = Boolean(to || onClick);
+
   const handle = () => {
     if (onClick) return onClick();
     if (to && navigate) navigate(to);
   };
-  // FIXED — a clickable card was a bare `<div onClick>`: not focusable, not
-  // operable from the keyboard and invisible to screen readers. It now carries
-  // a button role, a tab stop, a keyboard handler and an accessible name.
-  // (A real button element would be cleaner, but the card's body is <p>
-  // elements, which are not valid children of a button.)
+
+  // A clickable card is a button: focusable, operable from the keyboard and
+  // announced as actionable. (A real <button> would be cleaner, but the body
+  // contains <p> elements, which are not valid children of one.)
   return (
     <div
       role={clickable ? 'button' : undefined}
       tabIndex={clickable ? 0 : undefined}
       aria-label={clickable ? `${label}: ${value}` : undefined}
       onClick={clickable ? handle : undefined}
-      onKeyDown={clickable ? (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handle(); }
-      } : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handle();
+              }
+            }
+          : undefined
+      }
       className={cn(
-        'card card-pad relative overflow-hidden transition-all',
-        tones[tone],
-        clickable && 'cursor-pointer hover:shadow-md hover:-translate-y-0.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-500/40'
+        'group relative rounded-md border p-4 transition-colors',
+        tone === 'primary'
+          ? 'border-forest-600 bg-forest-500 text-white'
+          : 'border-slate-200 bg-surface',
+        clickable && 'cursor-pointer hover:border-forest-300'
       )}
     >
-      <div className="flex items-start justify-between">
-        <div>
-          <p className={cn('text-[11px] font-semibold uppercase tracking-wider', labelTone)}>{label}</p>
-          <p className="font-display text-3xl md:text-4xl font-semibold tabular mt-2">{value}</p>
-          {sub && <p className={cn('text-xs mt-1', labelTone)}>{sub}</p>}
-        </div>
-        {Icon && (
-          <div className={cn(
-            'size-10 rounded-xl flex items-center justify-center',
-            tone === 'primary' ? 'bg-white/15 text-white' : 'bg-forest-50 text-forest-500'
-          )}>
-            <Icon className="size-5" />
-          </div>
+      <p
+        className={cn(
+          'font-display text-figure font-bold tabular-nums',
+          tone === 'primary' ? 'text-white' : 'text-ink'
         )}
-      </div>
+      >
+        {value}
+      </p>
+      <p
+        className={cn(
+          'mt-1 text-base font-medium',
+          tone === 'primary' ? 'text-forest-50' : 'text-slate-600'
+        )}
+      >
+        {label}
+      </p>
+      {sub && (
+        <p className={cn('mt-0.5 text-meta', tone === 'primary' ? 'text-forest-100' : 'text-slate-500')}>
+          {sub}
+        </p>
+      )}
       {clickable && (
-        <ArrowUpRight aria-hidden="true" className={cn(
-          'size-4 absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity',
-          tone === 'primary' ? 'text-white' : 'text-forest-500'
-        )} />
+        <ArrowUpRight
+          aria-hidden="true"
+          className={cn(
+            'absolute right-3 top-3 size-4 opacity-0 transition-opacity group-hover:opacity-100',
+            tone === 'primary' ? 'text-white' : 'text-forest-500'
+          )}
+        />
       )}
     </div>
   );

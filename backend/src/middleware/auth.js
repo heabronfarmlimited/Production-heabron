@@ -33,7 +33,7 @@ function requireAuth(options = { requireActive: true }) {
       const sb = supabaseAdmin();
       const { data: profile, error: profileErr } = await sb
         .from('profiles')
-        .select('user_id, full_name, email, status')
+        .select('user_id, full_name, email, status, public_id')
         .eq('user_id', payload.sub)
         .maybeSingle();
 
@@ -56,7 +56,7 @@ function requireAuth(options = { requireActive: true }) {
 
       const { data: roleRow, error: roleErr } = await sb
         .from('user_roles')
-        .select('role, partner_id')
+        .select('role, partner_id, org_role')
         .eq('user_id', payload.sub)
         .maybeSingle();
 
@@ -86,8 +86,19 @@ function requireAuth(options = { requireActive: true }) {
         email: profile.email,
         fullName: profile.full_name,
         status: profile.status,
+        // Read here rather than carried in the token. The token is not
+        // reissued when an account is approved, so a user who signed in
+        // before their ID was allocated would otherwise be audited as null
+        // until their next login — and the audit row is the thing that has
+        // to be right.
+        publicId: profile.public_id || null,
         role: roleRow?.role || payload.role,
         partnerId: roleRow?.partner_id || payload.partnerId || null,
+        // Which job this person does inside their own organisation. Read from
+        // the database for the same reason as `role`: a member moved from
+        // decision to analyst must lose the approval button on their next
+        // request, not at their next sign-in. Never carried in the token.
+        orgRole: roleRow?.org_role || null,
       };
 
       return next();
@@ -123,6 +134,39 @@ const requirePartner = (req, res, next) => {
   return next();
 };
 
+/** The four jobs inside a partner organisation. Mirrors `partner_org_role`. */
+const ORG_ROLES = ['org_admin', 'decision', 'analyst', 'finance_officer'];
+
+/**
+ * Narrow an endpoint to particular jobs inside the partner organisation.
+ *
+ * Until now every partner user could do everything their organisation could:
+ * one login shape, one permission set. An institution's analyst could approve
+ * a loan and its finance officer could change the organisation's registered
+ * details, because nothing in the API knew the difference. The organisation
+ * roles now exist, and this is what makes them mean something — hiding a
+ * sidebar link is a courtesy, not a control.
+ *
+ * A null org_role is treated as org_admin. Memberships created before roles
+ * existed have none, and the alternative is locking an organisation out of
+ * its own account on the day this ships. Admin onboarding now assigns one, so
+ * the null case shrinks to the backlog rather than growing.
+ */
+function requireOrgRole(...allowed) {
+  const permitted = new Set(allowed);
+  for (const r of allowed) {
+    if (!ORG_ROLES.includes(r)) throw new Error(`unknown org role: ${r}`);
+  }
+  return function (req, res, next) {
+    if (!req.user) return unauthorized(res);
+    const role = req.user.orgRole || 'org_admin';
+    if (!permitted.has(role)) {
+      return forbidden(res, 'Your role in this organisation does not include this');
+    }
+    return next();
+  };
+}
+
 const requireFieldAgent = (req, res, next) => {
   if (!req.user) return unauthorized(res);
   if (req.user.role !== 'field_agent') return forbidden(res, 'Field agent only');
@@ -137,6 +181,8 @@ module.exports = {
   requireAdmin,
   requirePartner,
   requireFieldAgent,
+  requireOrgRole,
   ADMIN_ROLES,
   PARTNER_ROLES,
+  ORG_ROLES,
 };

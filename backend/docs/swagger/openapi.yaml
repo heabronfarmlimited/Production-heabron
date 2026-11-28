@@ -95,6 +95,11 @@ tags:
   - name: Admin — Uploads
   - name: Admin — Exports
   - name: Admin — Consent
+  - name: Admin — Audit
+  - name: Admin — Settings
+  - name: Admin — Duplicates
+  - name: Admin — Data Requests
+  - name: Partner — Data Requests
   - name: Partner — Dashboard
   - name: Partner — Search
   - name: Partner — Credit Reports
@@ -103,6 +108,7 @@ tags:
   - name: Partner — Cooperatives
   - name: Partner — Farmers
   - name: Partner — Field Agents
+  - name: Partner — Team
   - name: Partner — Notifications
   - name: Partner — Profile
   - name: Partner — Uploads

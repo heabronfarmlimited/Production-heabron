@@ -31,7 +31,7 @@ export function FarmMap({ lat: rawLat, lng: rawLng, label, height = 150 }) {
         style={{ width: '100%', height, border: 0, display: 'block' }}
         loading="lazy"
       />
-      <div className="flex items-center justify-between px-3 py-2 text-[11px] text-smoke bg-white border-t border-whisper">
+      <div className="flex items-center justify-between px-3 py-2 text-meta text-smoke bg-white border-t border-whisper">
         <span className="inline-flex items-center gap-1">
           <MapPin className="size-3 text-forest-500" />
           {label || `${lat.toFixed(5)}, ${lng.toFixed(5)}`}

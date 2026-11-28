@@ -125,7 +125,6 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
       </button>
 
       <PageHeader
-        eyebrow="Borrower profile"
         title={f.full_name || 'Farmer'}
         description={[f.cooperatives?.name || 'Independent', [f.lga, f.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
         actions={<>{extraActions}<Button variant="secondary" className="no-print" onClick={() => window.print()}><Download className="size-4" /> Export PDF</Button></>}
@@ -159,13 +158,13 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
                 />
               ) : null}
               <div
-                className="size-[70px] rounded-full bg-forest-50 border-[3px] border-forest-500 grid place-items-center text-forest-700 font-display text-xl font-semibold"
+                className="size-[70px] rounded-full bg-forest-50 border-[3px] border-forest-500 grid place-items-center text-forest-700 text-lead font-semibold"
                 style={{ display: f.farmer_photo_url ? 'none' : 'grid' }}
               >
                 {initials(f.full_name)}
               </div>
               <h2 className="mt-3 font-semibold text-ink">{f.full_name}</h2>
-              {f.id && <p className="text-[11px] text-smoke font-mono">{f.id.slice(0, 8).toUpperCase()}</p>}
+              {f.id && <p className="text-meta text-smoke font-mono">{f.id.slice(0, 8).toUpperCase()}</p>}
               {tier && <span className="mt-2"><TierPill tier={tier} /></span>}
             </div>
             <dl className="text-sm divide-y divide-whisper/50">
@@ -255,7 +254,7 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
               <QualityChip ok={!!farm?.gps_mapped} label="GPS mapped" />
               <QualityChip ok={(Array.isArray(report?.seasonalProductions) ? report.seasonalProductions : []).some((p) => p.verification_status === 'verified')} label="Yield verified" />
               <QualityChip ok={finishedLoans.length > 0} label={`${finishedLoans.length} cycles done`} />
-              <span className="pill-neutral text-[11px]">Updated: {formatDate(f.updated_at)}</span>
+              <span className="pill-neutral text-meta">Updated: {formatDate(f.updated_at)}</span>
             </div>
           </Card>
         </div>
@@ -318,7 +317,7 @@ function CreditScoreCard({ score = {} }) {
   const dash = 2 * Math.PI * 42;
   return (
     <Card>
-      <p className="eyebrow mb-1">Heabron credit score</p>
+      <p className="section-title mb-1">Heabron credit score</p>
       <div className="flex items-center gap-5">
         <div className="relative size-[96px] shrink-0">
           <svg viewBox="0 0 100 100" className="size-full -rotate-90">
@@ -353,7 +352,7 @@ function CreditScoreCard({ score = {} }) {
 function FinancingSummaryCard({ totalDisbursed, totalRepaid, repaymentRate, cyclesCompleted, score = {} }) {
   return (
     <Card>
-      <p className="eyebrow mb-1">Financing summary</p>
+      <p className="section-title mb-1">Financing summary</p>
       <div className="grid grid-cols-2 gap-3 mt-2">
         <StatBox label="Total disbursed" value={formatNaira(totalDisbursed)} />
         <StatBox label="Total repaid" value={formatNaira(totalRepaid)} />
@@ -362,13 +361,13 @@ function FinancingSummaryCard({ totalDisbursed, totalRepaid, repaymentRate, cycl
       </div>
       {Number(score.recommended_loan_max || 0) > 0 && (
         <div className="mt-3 rounded-xl bg-forest-50 border border-forest-100 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700 flex items-center gap-1.5">
+          <p className="text-meta font-semibold text-forest-700 flex items-center gap-1.5">
             <Wallet className="size-3.5" /> Recommended loan limit
           </p>
           <p className="font-display text-lg font-bold text-forest-800 mt-0.5">
             {formatNaira(score.recommended_loan_min)} — {formatNaira(score.recommended_loan_max)}
           </p>
-          {score.recommended_loan_reason && <p className="text-[11px] text-smoke mt-0.5">{score.recommended_loan_reason}</p>}
+          {score.recommended_loan_reason && <p className="text-meta text-smoke mt-0.5">{score.recommended_loan_reason}</p>}
         </div>
       )}
     </Card>
@@ -546,14 +545,14 @@ function NotesTab({ notes = [] }) {
           <div className="flex items-center gap-2 flex-wrap">
             <p className="font-semibold text-ink text-sm">{n.title || cap(n.note_type)}</p>
             {n.tag_label && (
-              <span className={`text-[11px] px-2 py-0.5 rounded-full ${
+              <span className={`text-meta px-2 py-0.5 rounded-full ${
                 n.tag_variant === 'amber' ? 'bg-harvest-50 text-harvest-700'
                   : n.tag_variant === 'neutral' ? 'bg-bone text-smoke'
                   : 'bg-forest-50 text-forest-700'
               }`}>{n.tag_label}</span>
             )}
           </div>
-          <p className="text-[11px] text-smoke">{formatDate(n.event_date)}</p>
+          <p className="text-meta text-smoke">{formatDate(n.event_date)}</p>
           {n.body && <p className="text-sm text-ink/80 mt-1 leading-relaxed">{n.body}</p>}
         </li>
       ))}
@@ -592,7 +591,7 @@ function StatBox({ label, value, tone }) {
   return (
     <div className={`rounded-xl p-3 text-center ${tone === 'green' ? 'bg-forest-50' : 'bg-bone/70'}`}>
       <div className={`font-display text-base font-bold ${tone === 'green' ? 'text-forest-700' : 'text-ink'}`}>{value}</div>
-      <div className="text-[11px] text-smoke mt-0.5">{label}</div>
+      <div className="text-meta text-smoke mt-0.5">{label}</div>
     </div>
   );
 }
@@ -603,7 +602,7 @@ function VerifyMark({ ok, pending, label }) {
 }
 function QualityChip({ ok, label }) {
   return (
-    <span className={`text-[11px] px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${ok ? 'bg-forest-50 text-forest-700' : 'bg-bone text-smoke'}`}>
+    <span className={`text-meta px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${ok ? 'bg-forest-50 text-forest-700' : 'bg-bone text-smoke'}`}>
       {ok && <CheckCircle2 className="size-3" />} {label}
     </span>
   );
@@ -631,7 +630,7 @@ function cap(s) {
   return String(s).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 function tierLabel(t) {
-  return { A: 'Excellent — Tier A', B: 'Good — Tier B', C: 'Moderate — Tier C', D: 'At risk — Tier D' }[t] || 'Unscored';
+  return { A: 'Grade A', B: 'Grade B', C: 'Grade C', D: 'Grade D' }[t] || 'Not yet scored';
 }
 function maskPhone(p) {
   // FIXED — assumed a string; a numeric phone from an import threw on .slice.
@@ -670,7 +669,6 @@ function CooperativeReport({ report, onBack }) {
         <ArrowLeft className="size-4" /> Back
       </button>
       <PageHeader
-        eyebrow="Cooperative credit report"
         title={c.name || 'Cooperative'}
         description={[c.lga, c.state].filter(Boolean).join(', ')}
         actions={<Button variant="secondary" className="no-print" onClick={() => window.print()}><Download className="size-4" /> Print / PDF</Button>}
@@ -682,12 +680,12 @@ function CooperativeReport({ report, onBack }) {
         <MetricCard label="Average score" value={formatScore(score?.average_score)} sub={score?.cooperative_tier ? `Tier ${score.cooperative_tier}` : 'Unscored'} tone="primary" />
         <MetricCard label="Total members" value={formatNumber(score?.total_farmers || 0)} />
         <MetricCard label="Scored members" value={formatNumber(score?.scored_farmers || 0)} />
-        <MetricCard label="Tier D" value={formatNumber(score?.tier_d_count || 0)} sub="At-risk members" />
+        <MetricCard label="Grade D" value={formatNumber(score?.tier_d_count || 0)} sub="Lowest grade members" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <Card>
-          <p className="eyebrow mb-1">Member distribution</p>
-          <h3 className="font-display text-xl font-semibold mb-5">By tier</h3>
+          <p className="section-title mb-1">Member distribution</p>
+          <h3 className="text-lead font-semibold mb-5">By tier</h3>
           <div className="space-y-2">
             {['A', 'B', 'C', 'D'].map((t) => (
               <div key={t} className="flex items-center justify-between text-sm">
@@ -698,8 +696,8 @@ function CooperativeReport({ report, onBack }) {
           </div>
         </Card>
         <Card>
-          <p className="eyebrow mb-1">Score history</p>
-          <h3 className="font-display text-xl font-semibold mb-5">Member score average</h3>
+          <p className="section-title mb-1">Score history</p>
+          <h3 className="text-lead font-semibold mb-5">Member score average</h3>
           {trend.length === 0 ? (
             <p className="text-sm text-smoke py-12 text-center">No history yet.</p>
           ) : (
@@ -715,8 +713,8 @@ function CooperativeReport({ report, onBack }) {
         </Card>
       </div>
       <Card padded className="mb-6">
-        <p className="eyebrow mb-1">Members</p>
-        <h3 className="font-display text-xl font-semibold mb-1">Cooperative members</h3>
+        <p className="section-title mb-1">Members</p>
+        <h3 className="text-lead font-semibold mb-1">Cooperative members</h3>
         <p className="text-sm text-smoke mb-4">
           {members.length === 0
             ? 'No farmers are registered to this cooperative yet.'
@@ -746,12 +744,12 @@ function CooperativeReport({ report, onBack }) {
                   >
                     <td className="py-2.5 px-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="size-8 rounded-full bg-forest-50 grid place-items-center text-forest-700 text-[11px] font-semibold">
+                        <div className="size-8 rounded-full bg-forest-50 grid place-items-center text-forest-700 text-meta font-semibold">
                           {initials(m.full_name)}
                         </div>
                         <div>
                           <div className="font-medium text-ink">{m.full_name}</div>
-                          <div className="text-[11px] text-smoke capitalize">{m.gender || ''}{m.lga ? ` · ${m.lga}` : ''}</div>
+                          <div className="text-meta text-smoke capitalize">{m.gender || ''}{m.lga ? ` · ${m.lga}` : ''}</div>
                         </div>
                       </div>
                     </td>

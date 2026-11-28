@@ -6,7 +6,6 @@ const VARIANTS = {
   secondary: 'btn-secondary',
   ghost: 'btn-ghost',
   danger: 'btn-danger',
-  accent: 'btn-accent',
 };
 
 export function Button({ variant = 'primary', loading, children, className, disabled, type = 'button', ...rest }) {

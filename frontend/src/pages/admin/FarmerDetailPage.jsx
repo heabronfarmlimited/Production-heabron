@@ -110,7 +110,7 @@ function FieldRecords({ farmerId }) {
   return (
     <div className="mt-6 grid gap-4 lg:grid-cols-3 no-print">
       <Card padded>
-        <p className="eyebrow mb-3">Seasonal yield</p>
+        <p className="section-title mb-3">Seasonal yield</p>
         {yieldQuery.isLoading ? (
           <Skeleton className="h-20" />
         ) : seasons.length === 0 ? (
@@ -134,7 +134,7 @@ function FieldRecords({ farmerId }) {
       </Card>
 
       <Card padded>
-        <p className="eyebrow mb-3">Market access</p>
+        <p className="section-title mb-3">Market access</p>
         {marketQuery.isLoading ? (
           <Skeleton className="h-20" />
         ) : market.length === 0 ? (
@@ -160,7 +160,7 @@ function FieldRecords({ farmerId }) {
       </Card>
 
       <Card padded>
-        <p className="eyebrow mb-3">Field notes</p>
+        <p className="section-title mb-3">Field notes</p>
         {notesQuery.isLoading ? (
           <Skeleton className="h-20" />
         ) : notes.length === 0 ? (

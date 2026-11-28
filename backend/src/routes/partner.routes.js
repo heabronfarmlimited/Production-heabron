@@ -2,7 +2,7 @@
 
 const express = require('express');
 const asyncHandler = require('../utils/asyncHandler');
-const { requireAuth, requirePartner } = require('../middleware/auth');
+const { requireAuth, requirePartner, requireOrgRole } = require('../middleware/auth');
 const { validate, requireParamUuid } = require('../middleware/validate');
 const v = require('../validators/domain');
 
@@ -16,10 +16,29 @@ const fieldNotes = require('../controllers/fieldNotes.controller');
 const notifications = require('../controllers/notifications.controller');
 const profile = require('../controllers/profile.controller');
 const uploads = require('../controllers/uploads.controller');
+const dataAccess = require('../controllers/dataAccess.controller');
 const { imageUpload } = require('../middleware/upload');
 
 const router = express.Router();
 router.use(requireAuth(), requirePartner);
+
+/**
+ * The four jobs inside a partner organisation, as route guards.
+ *
+ * Everything below is additionally scoped to the records this organisation
+ * has been granted — see services/partner-access. These guards are the second
+ * question: not "may this organisation see it" but "is this the person in the
+ * organisation whose job it is".
+ *
+ *   ANY_MEMBER      everyone signed in under the organisation
+ *   CAN_DECIDE      answer a financing application, ask Heabron for records
+ *   CAN_SEE_MONEY   disbursement, repayment and settlement figures
+ *   ADMIN_ONLY      the organisation's own registered details
+ */
+const ANY_MEMBER = requireOrgRole('org_admin', 'decision', 'analyst', 'finance_officer');
+const CAN_DECIDE = requireOrgRole('org_admin', 'decision');
+const CAN_SEE_MONEY = requireOrgRole('org_admin', 'decision', 'finance_officer');
+const ADMIN_ONLY = requireOrgRole('org_admin');
 
 router.get('/dashboard', asyncHandler(dashboard.partnerDashboard));
 router.patch('/profile', validate(v.updateProfile), asyncHandler(profile.updateProfile));
@@ -28,19 +47,32 @@ router.delete('/profile', asyncHandler(profile.deleteAccount));
 // Partner organisation — view + self-edit (in case admin made a mistake at
 // onboarding). Email is NOT editable here (it is the login identity).
 router.get('/organization', asyncHandler(partner.getMyOrganization));
-router.patch('/organization', validate(v.updatePartnerSelf), asyncHandler(partner.updateMyOrganization));
+router.get('/team', ANY_MEMBER, asyncHandler(partner.listTeam));
+router.patch('/organization', ADMIN_ONLY, validate(v.updatePartnerSelf), asyncHandler(partner.updateMyOrganization));
 
 // Logo / image upload for the partner's own organisation
 router.post('/uploads/:kind', imageUpload.single('file'), asyncHandler(uploads.uploadGeneric));
 
 // Borrower search + portfolio + watchlist — all SCOPED to the partner's
 // forwarded data only (enforced in partner.controller.js).
+/**
+ * Asking for access.
+ *
+ * A partner browses nothing by default, so this is how they get records:
+ * state what they need and why, and an administrator answers with a named
+ * list. See controllers/dataAccess.
+ */
+router.post('/data-requests', CAN_DECIDE, validate(v.createDataRequest), asyncHandler(dataAccess.createRequest));
+router.get('/data-requests', asyncHandler(dataAccess.listMyRequests));
+
 router.get('/search', asyncHandler(partner.search));
-router.get('/portfolio', asyncHandler(partner.portfolio));
+router.get('/portfolio', CAN_SEE_MONEY, asyncHandler(partner.portfolio));
 router.get('/watchlist', asyncHandler(partner.watchlist));
 
-// Full-directory browse — partners can view ALL cooperatives & farmers (not
-// just those forwarded to them), optionally filtered by the managing field agent.
+// Granted records only. These used to return the whole platform — every
+// cooperative and every farmer on it — to any signed-in partner user. They
+// now return what this organisation has been granted plus what it is
+// financing, and nothing else. See services/partner-access.
 router.get('/field-agents', asyncHandler(partner.fieldAgents));
 router.get('/cooperatives', asyncHandler(partner.browseCooperatives));
 router.get('/cooperatives/:cooperativeId/farmers', requireParamUuid('cooperativeId'), asyncHandler(partner.browseCooperativeFarmers));
@@ -58,7 +90,7 @@ router.get('/farmers/:farmerId/field-notes', requireParamUuid('farmerId'), async
 // Financing requests forwarded to this partner only
 router.get('/financing-requests', validate(v.listQueries.financing, 'query'), asyncHandler(financing.list));
 router.get('/financing-requests/:requestId', requireParamUuid('requestId'), asyncHandler(financing.getById));
-router.post('/financing-requests/:requestId/decision', requireParamUuid('requestId'), validate(v.partnerDecideFinancing), asyncHandler(financing.partnerDecide));
+router.post('/financing-requests/:requestId/decision', CAN_DECIDE, requireParamUuid('requestId'), validate(v.partnerDecideFinancing), asyncHandler(financing.partnerDecide));
 
 // Notifications
 router.get('/notifications', asyncHandler(notifications.list));

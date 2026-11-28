@@ -1,7 +1,8 @@
 'use strict';
 
 const { supabaseAdmin } = require('../config/supabase');
-const { ok, paginated, forbidden } = require('../utils/response');
+const { partnerVisibleIds } = require('../services/partner-access');
+const { ok, paginated, forbidden, notFound } = require('../utils/response');
 const { parsePagination } = require('../utils/pagination');
 const { shapeFarmersForPartner } = require('../utils/shapeFarmer');
 const logger = require('../utils/logger');
@@ -15,30 +16,6 @@ function riskLevel(score) {
   return 'high';
 }
 
-/**
- * Build the set of cooperative + farmer IDs that have been forwarded to
- * (or financed by) this partner. The partner can only see these.
- *
- * Returns: { coopIds: Set<string>, farmerIds: Set<string> }
- */
-async function partnerScopedIds(sb, partnerId) {
-  // Discarded before: a failed scope lookup returned an EMPTY scope, which
-  // every caller reads as "this partner may see nothing" — so a transient
-  // error silently emptied the lender's search, portfolio and watchlist.
-  const { data: financings, error } = await sb
-    .from('financing_requests')
-    .select('cooperative_id, farmer_id')
-    .eq('forwarded_to_partner_id', partnerId)
-    .limit(5000);
-  if (error) throw error;
-  const coopIds = new Set();
-  const farmerIds = new Set();
-  for (const r of financings || []) {
-    if (r.cooperative_id) coopIds.add(r.cooperative_id);
-    if (r.farmer_id) farmerIds.add(r.farmer_id);
-  }
-  return { coopIds, farmerIds };
-}
 
 /**
  * Partner-scoped search.
@@ -60,7 +37,7 @@ async function search(req, res) {
 
   if (!q) return ok(res, { cooperatives: [], farmers: [] });
 
-  const { coopIds, farmerIds } = await partnerScopedIds(sb, partnerId);
+  const { cooperativeIds: coopIds, farmerIds } = await partnerVisibleIds(sb, partnerId);
   if (coopIds.size === 0 && farmerIds.size === 0) {
     return ok(res, { cooperatives: [], farmers: [] });
   }
@@ -214,7 +191,7 @@ async function portfolio(req, res) {
 async function watchlist(req, res) {
   const sb = supabaseAdmin();
   const partnerId = req.user.partnerId;
-  const { coopIds } = await partnerScopedIds(sb, partnerId);
+  const { cooperativeIds: coopIds } = await partnerVisibleIds(sb, partnerId);
   if (coopIds.size === 0) return ok(res, []);
 
   const { data, error } = await sb
@@ -301,15 +278,38 @@ async function updateMyOrganization(req, res) {
 
 /**
  * ===========================================================================
- * FULL-DIRECTORY BROWSE (partners can see ALL cooperatives & farmers)
+ * GRANTED-RECORDS BROWSE
  * ---------------------------------------------------------------------------
- * Unlike search/portfolio/watchlist (which are scoped to requests forwarded to
- * the partner), these endpoints expose the whole population so a lender can get
- * the full picture of available borrowers — including filtering by the field
- * agent who manages them. Read-only; no mutation. Identity columns (NIN/BVN/
- * phone) are returned the same masked way the report screens already handle.
+ * These three endpoints used to return the WHOLE PLATFORM to any signed-in
+ * partner user — every cooperative and every farmer, with names, states,
+ * crops, scores and tiers, to an institution that had never financed
+ * anything. The comment that stood here described that as the feature: "so a
+ * lender can get the full picture of available borrowers".
+ *
+ * It is not what a farmer consented to, and it is not what the platform is
+ * for. A partner now sees the union of what an administrator has granted
+ * them and what they are financing, resolved server-side from the token's
+ * partner id — see services/partner-access.
+ *
+ * An empty result is therefore the correct and expected state for a new
+ * partner. The portal says so rather than showing an empty table that reads
+ * as a fault.
  * ===========================================================================
  */
+
+/**
+ * The scope, or an early return when it is empty.
+ *
+ * Returning `null` for "nothing visible" rather than an empty IN() list is
+ * deliberate: PostgREST treats `.in('id', [])` as matching nothing, which
+ * happens to be right here, but relying on that is one refactor away from a
+ * query with no filter at all and the whole table in the response.
+ */
+async function visibleScope(sb, req) {
+  const partnerId = req.user.partnerId;
+  if (!partnerId) return null;
+  return partnerVisibleIds(sb, partnerId);
+}
 
 // GET /partner/cooperatives?search&state&lga&crop&agentId
 async function browseCooperatives(req, res) {
@@ -317,10 +317,16 @@ async function browseCooperatives(req, res) {
   const { page, pageSize, from, to } = parsePagination(req.query);
   const { search: term, state, lga, crop, agentId } = req.query;
 
+  const scope = await visibleScope(sb, req);
+  if (!scope || scope.cooperativeIds.size === 0) {
+    return paginated(res, [], { page, pageSize, total: 0 });
+  }
+
   let q = sb.from('cooperatives').select(
     `*, cooperative_credit_scores(average_score, cooperative_tier, total_farmers, scored_farmers)`,
     { count: 'exact' }
   );
+  q = q.in('id', [...scope.cooperativeIds]);
   if (agentId) q = q.eq('created_by_agent_id', agentId);
   if (term) q = q.ilike('name', containsPattern(term));
   if (state) q = q.eq('state', state);
@@ -351,10 +357,16 @@ async function browseFarmers(req, res) {
   const { page, pageSize, from, to } = parsePagination(req.query);
   const { search: term, cooperativeId, tier, state, lga, agentId } = req.query;
 
+  const scope = await visibleScope(sb, req);
+  if (!scope || scope.farmerIds.size === 0) {
+    return paginated(res, [], { page, pageSize, total: 0 });
+  }
+
   let q = sb.from('farmers').select(
     `*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
     { count: 'exact' }
   );
+  q = q.in('id', [...scope.farmerIds]);
   if (agentId) q = q.eq('created_by_agent_id', agentId);
   if (cooperativeId) q = q.eq('cooperative_id', cooperativeId);
   if (term) q = q.ilike('full_name', containsPattern(term));
@@ -374,6 +386,22 @@ async function browseFarmers(req, res) {
 async function browseCooperativeFarmers(req, res) {
   const sb = supabaseAdmin();
   const { page, pageSize, from, to } = parsePagination(req.query);
+
+  const scope = await visibleScope(sb, req);
+  if (!scope) return forbidden(res, 'Partner ID missing on user');
+
+  // Two gates, not one. Being granted the cooperative does not grant its
+  // members: an administrator may disclose a cooperative's aggregate
+  // standing while disclosing only some of its farmers, and a farmer whose
+  // consent does not allow sharing must stay out of the list even when
+  // their cooperative is visible.
+  if (!scope.cooperativeIds.has(req.params.cooperativeId)) {
+    return notFound(res, 'Cooperative not found');
+  }
+  if (scope.farmerIds.size === 0) {
+    return paginated(res, [], { page, pageSize, total: 0 });
+  }
+
   const { count, data, error } = await sb
     .from('farmers')
     .select(
@@ -381,6 +409,7 @@ async function browseCooperativeFarmers(req, res) {
       { count: 'exact' }
     )
     .eq('cooperative_id', req.params.cooperativeId)
+    .in('id', [...scope.farmerIds])
     .order('full_name', { ascending: true })
     .range(from, to);
   if (error) throw error;
@@ -416,4 +445,52 @@ async function fieldAgents(req, res) {
   return ok(res, out);
 }
 
-module.exports = { search, portfolio, watchlist, partnerScopedIds, getMyOrganization, updateMyOrganization, browseCooperatives, browseFarmers, browseCooperativeFarmers, fieldAgents };
+/**
+ * GET /partner/team — who else is in this organisation.
+ *
+ * Read-only on purpose. The roles document puts account creation with
+ * Heabron ("Heabron creates the organisation and the first Org Admin"), so
+ * this answers the question an Org Admin actually has — who has access, what
+ * can they do, when were they last here — without implying they can hand
+ * out logins themselves.
+ */
+async function listTeam(req, res) {
+  const sb = supabaseAdmin();
+  const partnerId = req.user.partnerId;
+  if (!partnerId) return forbidden(res, 'Partner ID missing on user');
+
+  const { data: roles, error } = await sb
+    .from('user_roles')
+    .select('user_id, role, org_role, org_user_number')
+    .eq('partner_id', partnerId)
+    .order('org_user_number', { ascending: true });
+  if (error) throw error;
+
+  const userIds = (roles || []).map((r) => r.user_id);
+  const profiles = new Map();
+  if (userIds.length > 0) {
+    const { data: rows, error: pErr } = await sb
+      .from('profiles')
+      .select('user_id, public_id, full_name, email, status, last_login_at')
+      .in('user_id', userIds);
+    if (pErr) throw pErr;
+    for (const r of rows || []) profiles.set(r.user_id, r);
+  }
+
+  const members = (roles || []).map((r) => {
+    const p = profiles.get(r.user_id) || {};
+    return {
+      id: r.user_id,
+      publicId: p.public_id || null,
+      name: p.full_name || null,
+      email: p.email || null,
+      status: p.status || null,
+      orgRole: r.org_role || null,
+      lastLoginAt: p.last_login_at || null,
+    };
+  });
+
+  return ok(res, { members });
+}
+
+module.exports = { search, portfolio, watchlist, getMyOrganization, updateMyOrganization, browseCooperatives, browseFarmers, browseCooperativeFarmers, fieldAgents, listTeam };

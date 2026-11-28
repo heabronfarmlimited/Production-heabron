@@ -58,8 +58,8 @@ export function BrandMark() {
     <div className="flex items-center gap-2.5 mb-8">
       <img src={BRAND.logoUrl} alt={BRAND.name} className="size-9 object-contain" />
       <div>
-        <p className="font-display text-lg font-semibold leading-none text-ink">CoopScore</p>
-        <p className="text-[10px] uppercase tracking-[0.2em] text-smoke mt-0.5">by Heabron</p>
+        <p className="text-lead font-semibold leading-none text-ink">CoopScore</p>
+        <p className="text-meta text-slate-500 mt-0.5">by Heabron</p>
       </div>
     </div>
   );
@@ -220,8 +220,8 @@ function ResetPasswordModal({ email: initialEmail, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 animate-fade-in">
-      <div role="dialog" aria-modal="true" aria-labelledby="reset-pw-title" className="w-full max-w-sm bg-white rounded-2xl shadow-elev p-7 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 animate-pop-in">
+      <div role="dialog" aria-modal="true" aria-labelledby="reset-pw-title" className="w-full max-w-sm bg-white rounded-2xl shadow-modal p-7 relative">
         <button type="button" onClick={onClose} aria-label="Close dialog" className="absolute right-4 top-4 text-smoke hover:text-ink">
           <X className="size-5" />
         </button>
@@ -229,7 +229,7 @@ function ResetPasswordModal({ email: initialEmail, onClose }) {
         <div className="size-14 rounded-full bg-forest-50 flex items-center justify-center mx-auto mb-4">
           <KeyRound className="size-6 text-forest-500" />
         </div>
-        <h3 id="reset-pw-title" className="font-display text-xl font-semibold text-center text-ink">Reset Your password?</h3>
+        <h3 id="reset-pw-title" className="text-lead font-semibold text-center text-ink">Reset Your password?</h3>
 
         {initialEmail ? (
           <p className="text-sm text-smoke text-center mt-1.5">

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Truck, Search } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, EmptyState } from '@/components/ui/Card';
-import { Input } from '@/components/ui/Input';
+import { FilterBar, SearchField } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { formatDate, formatNaira, formatScore } from '@/lib/utils';
 
@@ -118,29 +117,22 @@ export default function DeliveriesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operations"
         title="Produce Deliveries"
         description="What actually reached buyers and warehouses. Repayment timeliness is measured against these."
       />
 
       {/* Same search shape as the other admin lists: `Input` takes no icon
           prop, so the glyph is positioned over it. */}
-      <Card padded={false} className="mb-4">
-        <div className="p-4">
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-smoke" />
-            <Input
-              placeholder="Search by farmer, crop or buyer…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className="pl-10"
-            />
-          </div>
-        </div>
-      </Card>
+      <FilterBar>
+        <SearchField
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Search by farmer, crop or buyer"
+        />
+      </FilterBar>
 
       {isError && (
         <Card padded className="mb-4 border-red-200 bg-red-50/60">
@@ -156,7 +148,6 @@ export default function DeliveriesPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={Truck}
             title={search ? 'No matching deliveries' : 'No deliveries recorded'}
             description={
               search

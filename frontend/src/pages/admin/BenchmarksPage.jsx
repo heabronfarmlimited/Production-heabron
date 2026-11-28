@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, BarChart3 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
@@ -28,7 +28,6 @@ export default function BenchmarksPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Calibration"
         title="Regional Yield Benchmarks"
         description="Locally-calibrated yield targets feed directly into the Production Score component of every farmer's credit score."
         actions={
@@ -48,7 +47,6 @@ export default function BenchmarksPage() {
         loading={isLoading}
         empty={
           <EmptyState
-            icon={BarChart3}
             title="No benchmarks yet"
             description="Add benchmarks for each crop in each state so the credit engine can calculate accurate production scores."
             action={<Button onClick={() => setModalOpen(true)}>Add the first benchmark</Button>}

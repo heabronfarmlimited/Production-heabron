@@ -1,0 +1,347 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * What a partner can see — pinned.
+ *
+ * Run: node scripts/verify-partner-access.js
+ *
+ * Before this change `GET /partner/cooperatives` and `GET /partner/farmers`
+ * returned the entire platform to any signed-in partner user, and the
+ * comment above them described that as the feature. The failure mode of
+ * getting this wrong again is silent and total: the endpoint works, the
+ * page looks right, and every farmer on the system is in the response.
+ *
+ * So the tests are mostly about absence — that a filter is applied at all,
+ * that an empty scope produces an empty list rather than an unfiltered
+ * query, and that the three places which each used to carry their own copy
+ * of the scope rule now share one.
+ */
+
+process.env.IDENTITY_HASH_PEPPER = process.env.IDENTITY_HASH_PEPPER || 'test-pepper';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const access = require(path.join(ROOT, 'src/services/partner-access'));
+
+/**
+ * A supabase-js double.
+ *
+ * The real client resolves `{ data, error }` rather than throwing, and the
+ * difference matters here more than anywhere: code that forgets to read
+ * `error` treats a failed scope lookup as an empty scope, which reads as
+ * "this partner may see nothing" and silently blanks a lender's portfolio.
+ */
+function fakeDb(tables, { failOn = null } = {}) {
+  return {
+    from(table) {
+      const state = { table, filters: [], isFilters: [] };
+      const builder = {
+        select() { return builder; },
+        eq(col, val) { state.filters.push([col, val]); return builder; },
+        is(col, val) { state.isFilters.push([col, val]); return builder; },
+        in(col, vals) { state.filters.push([col, vals]); return builder; },
+        order() { return builder; },
+        maybeSingle() { return builder.then(); },
+        limit() { return builder.then(); },
+        then(resolve) {
+          if (failOn === table) {
+            return Promise.resolve({ data: null, error: { message: 'boom', code: 'XX000' } }).then(resolve);
+          }
+          let rows = tables[table] || [];
+          for (const [col, val] of state.filters) {
+            rows = Array.isArray(val)
+              ? rows.filter((r) => val.includes(r[col]))
+              : rows.filter((r) => r[col] === val);
+          }
+          for (const [col, val] of state.isFilters) {
+            rows = rows.filter((r) => (val === null ? r[col] == null : r[col] === val));
+          }
+          const result = { data: rows, error: null };
+          return resolve ? Promise.resolve(result).then(resolve) : Promise.resolve(result);
+        },
+      };
+      return builder;
+    },
+  };
+}
+
+const PARTNER = 'p1';
+const OTHER_PARTNER = 'p2';
+
+// ───────────────────────────────────────── the scope
+
+test('a partner with nothing granted and nothing financed sees nothing', () => {
+  const db = fakeDb({ partner_data_grants: [], financing_requests: [] });
+  return access.partnerVisibleIds(db, PARTNER).then(({ farmerIds, cooperativeIds }) => {
+    assert.equal(farmerIds.size, 0);
+    assert.equal(cooperativeIds.size, 0);
+  });
+});
+
+test('granted records are visible', async () => {
+  const db = fakeDb({
+    partner_data_grants: [
+      { partner_id: PARTNER, scope: 'farmer', entity_id: 'f1', revoked_at: null, expires_at: null },
+      { partner_id: PARTNER, scope: 'cooperative', entity_id: 'c1', revoked_at: null, expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  const { farmerIds, cooperativeIds } = await access.partnerVisibleIds(db, PARTNER);
+  assert.deepEqual([...farmerIds], ['f1']);
+  assert.deepEqual([...cooperativeIds], ['c1']);
+});
+
+test("another organisation's grants are not visible", async () => {
+  const db = fakeDb({
+    partner_data_grants: [
+      { partner_id: OTHER_PARTNER, scope: 'farmer', entity_id: 'f9', revoked_at: null, expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  const { farmerIds } = await access.partnerVisibleIds(db, PARTNER);
+  assert.equal(farmerIds.size, 0);
+});
+
+test('an expired grant is not visible', async () => {
+  const db = fakeDb({
+    partner_data_grants: [
+      {
+        partner_id: PARTNER,
+        scope: 'farmer',
+        entity_id: 'f1',
+        revoked_at: null,
+        expires_at: '2020-01-01T00:00:00Z',
+      },
+    ],
+    financing_requests: [],
+  });
+  const { farmerIds } = await access.partnerVisibleIds(db, PARTNER);
+  assert.equal(farmerIds.size, 0, 'expiry must be enforced, not merely recorded');
+});
+
+test('a grant with no expiry does not expire', async () => {
+  const db = fakeDb({
+    partner_data_grants: [
+      { partner_id: PARTNER, scope: 'farmer', entity_id: 'f1', revoked_at: null, expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  const { farmerIds } = await access.partnerVisibleIds(db, PARTNER);
+  assert.deepEqual([...farmerIds], ['f1']);
+});
+
+test('financed borrowers stay visible without a grant', async () => {
+  // A lender must see a borrower whose money they are carrying. Dropping
+  // this would empty every existing portfolio the day the change ships.
+  const db = fakeDb({
+    partner_data_grants: [],
+    financing_requests: [{ forwarded_to_partner_id: PARTNER, farmer_id: 'f5', cooperative_id: 'c5' }],
+  });
+  const { farmerIds, cooperativeIds } = await access.partnerVisibleIds(db, PARTNER);
+  assert.deepEqual([...farmerIds], ['f5']);
+  assert.deepEqual([...cooperativeIds], ['c5']);
+});
+
+test('a failed scope read throws instead of reporting an empty scope', async () => {
+  // The dangerous shape: every caller reads an empty scope as "may see
+  // nothing", so a transient error would look exactly like a revocation and
+  // blank a lender's portfolio with nothing in the logs tying the two.
+  const db = fakeDb({ partner_data_grants: [], financing_requests: [] }, { failOn: 'partner_data_grants' });
+  await assert.rejects(() => access.partnerVisibleIds(db, PARTNER));
+});
+
+test('a failed financing read throws too', async () => {
+  const db = fakeDb({ partner_data_grants: [], financing_requests: [] }, { failOn: 'financing_requests' });
+  await assert.rejects(() => access.partnerVisibleIds(db, PARTNER));
+});
+
+test('no partner id means no scope, not every scope', async () => {
+  const db = fakeDb({ partner_data_grants: [], financing_requests: [] });
+  const { farmerIds, cooperativeIds } = await access.partnerVisibleIds(db, null);
+  assert.equal(farmerIds.size, 0);
+  assert.equal(cooperativeIds.size, 0);
+});
+
+// ───────────────────────────────────────── one record at a time
+
+test('partnerCanSee honours a live grant and refuses a revoked one', async () => {
+  const live = fakeDb({
+    partner_data_grants: [
+      { partner_id: PARTNER, scope: 'farmer', entity_id: 'f1', revoked_at: null, expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  assert.equal(await access.partnerCanSee(live, PARTNER, 'farmer', 'f1'), true);
+
+  const revoked = fakeDb({
+    partner_data_grants: [
+      { partner_id: PARTNER, scope: 'farmer', entity_id: 'f1', revoked_at: '2026-01-01', expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  assert.equal(await access.partnerCanSee(revoked, PARTNER, 'farmer', 'f1'), false);
+});
+
+test('a farmer and a cooperative with the same id do not grant each other', async () => {
+  const db = fakeDb({
+    partner_data_grants: [
+      { partner_id: PARTNER, scope: 'cooperative', entity_id: 'x1', revoked_at: null, expires_at: null },
+    ],
+    financing_requests: [],
+  });
+  assert.equal(await access.partnerCanSee(db, PARTNER, 'cooperative', 'x1'), true);
+  assert.equal(await access.partnerCanSee(db, PARTNER, 'farmer', 'x1'), false);
+});
+
+// ───────────────────────────────────────── the call sites
+
+const partnerController = fs.readFileSync(
+  path.join(ROOT, 'src/controllers/partner.controller.js'),
+  'utf8',
+);
+
+test('every browse endpoint filters by the scope', () => {
+  // The whole-platform queries had no id filter at all. A service test
+  // cannot see that; only the call site can.
+  for (const fn of ['browseCooperatives', 'browseFarmers', 'browseCooperativeFarmers']) {
+    const start = partnerController.indexOf(`async function ${fn}(`);
+    assert.notEqual(start, -1, `${fn} must exist`);
+    const body = partnerController.slice(start, partnerController.indexOf('\n}\n', start));
+    assert.match(body, /visibleScope\(/, `${fn} must resolve the partner's scope`);
+    assert.match(body, /\.in\('id', \[\.\.\.scope\./, `${fn} must filter the query by that scope`);
+  }
+});
+
+test('an empty scope returns early rather than running an unfiltered query', () => {
+  const start = partnerController.indexOf('async function browseFarmers(');
+  const body = partnerController.slice(start, partnerController.indexOf('\n}\n', start));
+  assert.match(body, /scope\.farmerIds\.size === 0/);
+});
+
+test('the section is no longer labelled a full directory', () => {
+  /**
+   * The old banner called it "FULL-DIRECTORY BROWSE (partners can see ALL
+   * cooperatives & farmers)" and described that as the feature. Leaving it
+   * would invite the next person to restore the behaviour to match.
+   *
+   * Only the banner is checked, not the prose. The replacement explains what
+   * was removed and quotes the old wording to do so — a test that forbade
+   * the quotation could only be passed by deleting the explanation, which is
+   * a trap this codebase has already fallen into three times.
+   */
+  assert.doesNotMatch(partnerController, /FULL-DIRECTORY BROWSE/);
+  assert.doesNotMatch(partnerController, /partners can see ALL/);
+  assert.match(partnerController, /GRANTED-RECORDS BROWSE/);
+});
+
+test('there is one definition of partner scope, not three', () => {
+  // search, watchlist and the credit reports each had their own copy and
+  // the three disagreed about what a partner could see.
+  assert.doesNotMatch(partnerController, /async function partnerScopedIds/);
+  const ownership = fs.readFileSync(path.join(ROOT, 'src/utils/ownership.js'), 'utf8');
+  assert.doesNotMatch(ownership, /async function partnerVisibleScope/);
+  assert.match(ownership, /require\('\.\.\/services\/partner-access'\)/);
+});
+
+test('cooperative visibility no longer cascades to every member', () => {
+  /**
+   * The hole this closes: `partnerMaySeeFarmer` used to return true for ANY
+   * farmer in a visible cooperative, so one cooperative-level loan let a
+   * lender pull the full credit file of every member — including members
+   * whose consent does not permit third-party sharing.
+   */
+  const ownership = fs.readFileSync(path.join(ROOT, 'src/utils/ownership.js'), 'utf8');
+  const start = ownership.indexOf('async function partnerMaySeeFarmer(');
+  const body = ownership.slice(start, ownership.indexOf('\n}\n', start));
+  assert.doesNotMatch(body, /cooperative_id/, 'membership must not confer visibility');
+  assert.match(body, /partnerCanSee\(sb, partnerId, 'farmer', farmerId\)/);
+});
+
+test('being granted a cooperative does not list its farmers', () => {
+  const start = partnerController.indexOf('async function browseCooperativeFarmers(');
+  const body = partnerController.slice(start, partnerController.indexOf('\n}\n', start));
+  assert.match(body, /scope\.cooperativeIds\.has/, 'the cooperative itself must be visible');
+  assert.match(body, /\.in\('id', \[\.\.\.scope\.farmerIds\]\)/, 'and each farmer separately');
+});
+
+// ───────────────────────────────────────── the decision path
+
+const controller = fs.readFileSync(path.join(ROOT, 'src/controllers/dataAccess.controller.js'), 'utf8');
+
+test('an approval must name the records it approves', () => {
+  // An approval that could mean "everything matching the request" would
+  // reinstate browsing through the back door.
+  assert.match(controller, /entityIds\.length === 0/);
+  assert.match(controller, /An approval grants named records/);
+});
+
+test('a grant checks consent before disclosing', () => {
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/index.js'), 'utf8');
+  const start = service.indexOf('async function grantRecords(');
+  const body = service.slice(start, service.indexOf('\n}\n', start));
+  assert.match(body, /sharingConsentFor\(/, 'farmers must be consent-checked');
+  assert.match(body, /allowsThirdPartySharing\(/, 'cooperatives must be consent-checked');
+});
+
+test("a farmer's cooperative can veto sharing", () => {
+  // A farmer cannot grant what their cooperative refused — the
+  // cooperative's agreement governs its members' data too.
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/index.js'), 'utf8');
+  const start = service.indexOf('async function sharingConsentFor(');
+  const body = service.slice(start, service.indexOf('\n}\n', start));
+  assert.match(body, /cooperative_id/);
+  assert.match(body, /cooperative has not consented/);
+});
+
+test('a revoke that matched nothing is reported, not assumed', () => {
+  // supabase-js reports no error when an UPDATE matches zero rows, so
+  // "revoked" would otherwise be a claim with no evidence behind it.
+  const service = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/index.js'), 'utf8');
+  const start = service.indexOf('async function revokeGrant(');
+  const body = service.slice(start, service.indexOf('\n}\n', start));
+  assert.match(body, /\.select\('id'\)/);
+  assert.match(body, /return \(data \|\| \[\]\)\.length > 0/);
+});
+
+test('candidates come back with their ineligible records, not without them', () => {
+  // An administrator shown 41 of 60 names with no explanation cannot tell a
+  // short list from a filtered one.
+  assert.match(controller, /ineligibleReason/);
+  assert.match(controller, /ineligible: candidates\.filter/);
+});
+
+test('the partner dashboard counts granted records, not the whole platform', () => {
+  // The headline counters read `cooperativesInSystem` and `farmersInSystem`
+  // — two unfiltered `count: 'exact'` queries over the entire platform,
+  // labelled "On the CoopScore network". An institution granted forty
+  // farmers was shown 1,248. The browse endpoints were scoped and this was
+  // missed, because it is a number rather than a list.
+  const src = withoutComments(
+    fs.readFileSync(path.join(ROOT, 'src/controllers/dashboard.controller.js'), 'utf8'),
+  );
+  const start = src.indexOf('async function partnerDashboard(');
+  assert.ok(start > -1, 'partnerDashboard is gone — this test needs rewriting');
+  const body = src.slice(start, src.indexOf('\n}\n', start));
+
+  assert.doesNotMatch(body, /InSystem/, 'a platform-wide count is back on the partner dashboard');
+  for (const table of ['farmers', 'cooperatives']) {
+    assert.doesNotMatch(
+      body,
+      new RegExp(`from\\('${table}'\\)[\\s\\S]{0,120}count: 'exact'`),
+      `partnerDashboard counts every row of ${table}`,
+    );
+  }
+  assert.match(body, /partnerVisibleIds\(sb, partnerId\)/, 'the counts must come from the grants');
+  assert.match(body, /visible\.farmerIds\.size/);
+  assert.match(body, /visible\.cooperativeIds\.size/);
+});
+
+/** Comments out first — a `)` or a comma inside one has broken this before. */
+function withoutComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+}

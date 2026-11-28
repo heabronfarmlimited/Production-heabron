@@ -25,6 +25,9 @@ const changeRequests = require('../controllers/changeRequests.controller');
 const benchmarks = require('../controllers/benchmarks.controller');
 const adminWallet = require('../controllers/admin.wallet.controller');
 const activity = require('../controllers/activity.controller');
+const settings = require('../controllers/settings.controller');
+const dataAccess = require('../controllers/dataAccess.controller');
+const duplicates = require('../controllers/duplicates.controller');
 const notifications = require('../controllers/notifications.controller');
 const uploads = require('../controllers/uploads.controller');
 const profile = require('../controllers/profile.controller');
@@ -51,6 +54,7 @@ router.post('/agents/:agentId/reactivate', requireParamUuid('agentId'), asyncHan
 router.get('/partners', validate(v.listQueries.partners, 'query'), asyncHandler(partners.listPartners));
 router.post('/partners', validate(v.createPartner), asyncHandler(partners.createPartner));
 router.get('/partners/:partnerId', requireParamUuid('partnerId'), asyncHandler(partners.getPartner));
+router.get('/partners/:partnerId/team', requireParamUuid('partnerId'), asyncHandler(partners.listPartnerTeam));
 router.patch('/partners/:partnerId', requireParamUuid('partnerId'), validate(v.updatePartner), asyncHandler(partners.updatePartner));
 router.post('/partners/:partnerId/suspend', requireParamUuid('partnerId'), asyncHandler(partners.suspendPartner));
 router.post('/partners/:partnerId/reactivate', requireParamUuid('partnerId'), asyncHandler(partners.reactivatePartner));
@@ -127,7 +131,25 @@ router.get('/cash-purchases', validate(v.listQueries.transactions, 'query'), asy
 router.post('/cash-purchases/:transactionId/confirm', requireParamUuid('transactionId'), validate(v.confirmCashPurchase), asyncHandler(adminWallet.confirmCashPurchase));
 
 // --- Activity logs ---
-router.get('/activity-logs', validate(v.listQuery, 'query'), asyncHandler(activity.list));
+/**
+ * Audit. `activity-logs` is kept at its existing path so nothing that links
+ * to it breaks; the login feed and the per-user history are new.
+ */
+router.get('/activity-logs', validate(v.auditLogQuery, 'query'), asyncHandler(activity.list));
+router.get('/audit/logins', validate(v.auditLogQuery, 'query'), asyncHandler(activity.logins));
+router.get('/audit/users/:publicId', asyncHandler(activity.userHistory));
+
+/**
+ * The numbers behind the loan limit.
+ *
+ * Seeded by migration 016 and read by the loan-limit service on every
+ * calculation, with no way to change them but an SQL console. Three figures
+ * that decide how much every farmer may borrow were constants that happened
+ * to live in a table.
+ */
+router.get('/settings/loan-limits', asyncHandler(settings.getLoanSettings));
+router.patch('/settings/loan-limits', validate(v.updateLoanSettings), asyncHandler(settings.updateLoanSettings));
+router.put('/settings/input-costs', validate(v.upsertInputCost), asyncHandler(settings.upsertInputCost));
 
 // --- Notifications (admin's own) ---
 router.get('/notifications', asyncHandler(notifications.list));
@@ -148,6 +170,54 @@ router.get('/farmers/:farmerId/credit-report', requireParamUuid('farmerId'), asy
 router.get('/cooperatives/:cooperativeId/credit-report', requireParamUuid('cooperativeId'), asyncHandler(creditReport.cooperativeCreditReport));
 
 // --- Data consent ---
+/**
+ * The duplicate queue. A refused BVN is a finding, not just an error the
+ * agent saw — two farmers sharing an identity number is either a typo or
+ * one person registering twice, and this is where that is decided.
+ */
+router.get('/duplicates', validate(v.listQueries.duplicates, 'query'), asyncHandler(duplicates.list));
+router.get('/duplicates/:flagId', requireParamUuid('flagId'), asyncHandler(duplicates.detail));
+router.post(
+  '/duplicates/:flagId/resolve',
+  requireParamUuid('flagId'),
+  validate(v.resolveDuplicate),
+  asyncHandler(duplicates.resolve)
+);
+
+/**
+ * Partner data access.
+ *
+ * Disclosure is a list of named records, not a switch. `/candidates` shows
+ * what matches a request AND what may lawfully be disclosed, including the
+ * records that cannot be and why — an administrator who is not shown the
+ * exclusions cannot tell a short list from a filtered one.
+ */
+router.get('/data-requests', validate(v.listQueries.dataRequests, 'query'), asyncHandler(dataAccess.listRequests));
+router.get(
+  '/data-requests/:requestId/candidates',
+  requireParamUuid('requestId'),
+  asyncHandler(dataAccess.requestCandidates)
+);
+router.post(
+  '/data-requests/:requestId/decision',
+  requireParamUuid('requestId'),
+  validate(v.decideDataRequest),
+  asyncHandler(dataAccess.decideRequest)
+);
+router.get('/partners/:partnerId/grants', requireParamUuid('partnerId'), asyncHandler(dataAccess.listGrants));
+router.post(
+  '/partners/:partnerId/grants',
+  requireParamUuid('partnerId'),
+  validate(v.createGrants),
+  asyncHandler(dataAccess.createGrants)
+);
+router.delete(
+  '/partners/:partnerId/grants',
+  requireParamUuid('partnerId'),
+  validate(v.revokeGrants),
+  asyncHandler(dataAccess.revokeGrants)
+);
+
 router.get('/consent', validate(v.listQueries.consent, 'query'), asyncHandler(consent.listConsent));
 router.get('/consent/:consentId', requireParamUuid('consentId'), asyncHandler(consent.getConsent));
 router.post('/consent/:consentId/withdraw', requireParamUuid('consentId'), validate(v.withdrawConsent), asyncHandler(consent.withdrawConsent));

@@ -43,7 +43,6 @@ export default function PartnerSearchPage() {
           broken search. The full directory lives on the Cooperatives and
           Farmers pages, which this now points at. */}
       <PageHeader
-        eyebrow="Borrower research"
         title="Search your borrowers"
         description="Searches cooperatives and farmers financed through your organization. To browse every borrower on the network, use the Cooperatives or Farmers pages."
       />
@@ -67,7 +66,6 @@ export default function PartnerSearchPage() {
 
       {!submitted && (
         <EmptyState
-          icon={Search}
           title="Start by typing a name"
           description="You can search any cooperative or farmer onboarded to the Heabron CoopScore network."
         />
@@ -90,7 +88,6 @@ export default function PartnerSearchPage() {
 
       {noResults && (
         <EmptyState
-          icon={Search}
           title={`No matches for "${submitted}"`}
           description="This search covers borrowers financed through your organization. Browse the full network from the Cooperatives or Farmers pages."
         />
@@ -116,7 +113,7 @@ export default function PartnerSearchPage() {
                   <p className="text-xs text-smoke">{[c.location, `${formatNumber(c.members || 0)} members`].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-display text-xl font-semibold tabular">{formatScore(c.score, 0)}</p>
+                  <p className="text-lead font-semibold tabular">{formatScore(c.score, 0)}</p>
                   <span className={cn('pill', RISK_COLORS[c.risk] || RISK_COLORS.unknown)}>{c.risk || 'unknown'}</span>
                 </div>
                 <TierPill tier={c.tier} />
@@ -142,7 +139,7 @@ export default function PartnerSearchPage() {
                   <p className="text-xs text-smoke truncate">{[f.cooperative || 'Independent', f.location].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-display text-xl font-semibold tabular">{formatScore(f.score, 0)}</p>
+                  <p className="text-lead font-semibold tabular">{formatScore(f.score, 0)}</p>
                   <span className={cn('pill', RISK_COLORS[f.risk] || RISK_COLORS.unknown)}>{f.risk || 'unknown'}</span>
                 </div>
                 <TierPill tier={f.tier} />
@@ -161,7 +158,7 @@ function ResultSection({ icon: Icon, title, rows, renderRow }) {
     <Card className="mb-4">
       <div className="flex items-center gap-2 mb-4">
         <Icon className="size-4 text-forest-500" />
-        <h3 className="font-display text-lg font-semibold">{title}</h3>
+        <h3 className="text-lead font-semibold">{title}</h3>
         <span className="text-xs text-smoke">({rows.length})</span>
       </div>
       <div className="space-y-1">{rows.map(renderRow)}</div>

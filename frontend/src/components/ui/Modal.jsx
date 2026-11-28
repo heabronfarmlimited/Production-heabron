@@ -20,13 +20,13 @@ export function Modal({ open, onClose, title, description, children, size = 'md'
   // icon-only button with no accessible name.
   const titleId = 'modal-title';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-pop-in">
       <div className="absolute inset-0 bg-ink/40 backdrop-blur-sm" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
-        className={cn('relative w-full bg-white rounded-2xl shadow-elev animate-slide-up flex flex-col max-h-[92vh]', sizes[size])}
+        className={cn('relative w-full bg-white rounded-2xl shadow-modal flex flex-col max-h-[92vh]', sizes[size])}
       >
         <div className="px-6 md:px-7 pt-6 pb-4 flex items-start gap-4">
           <div className="flex-1 min-w-0">

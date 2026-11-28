@@ -73,14 +73,13 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Account"
         title="Settings"
         description="Manage your profile and password."
       />
 
       {/* Profile */}
       <Card padded className="mb-6">
-        <h3 className="font-display text-xl font-semibold mb-4">Profile</h3>
+        <h3 className="text-lead font-semibold mb-4">Profile</h3>
         <form
           onSubmit={(e) => { e.preventDefault(); update.mutate(form); }}
           className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl"
@@ -120,7 +119,7 @@ export default function SettingsPage() {
 
       {partner && (
         <Card padded className="mb-6">
-          <h3 className="font-display text-xl font-semibold mb-1">Organisation</h3>
+          <h3 className="text-lead font-semibold mb-1">Organisation</h3>
           <p className="text-sm text-smoke mb-4">Managed by Heabron CoopScore. Contact support to update these fields.</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
             <Field label="Organisation"><Input value={partner.organizationName || partner.organization_name || ''} disabled className="bg-bone" /></Field>
@@ -131,7 +130,7 @@ export default function SettingsPage() {
 
       {/* Password */}
       <Card padded className="mb-6">
-        <h3 className="font-display text-xl font-semibold mb-4">Password</h3>
+        <h3 className="text-lead font-semibold mb-4">Password</h3>
         <form
           onSubmit={(e) => { e.preventDefault(); changePw.mutate(); }}
           className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-3xl"
@@ -153,7 +152,7 @@ export default function SettingsPage() {
 
       {/* Danger */}
       <Card padded className="border-red-200">
-        <h3 className="font-display text-xl font-semibold mb-1">Sign out</h3>
+        <h3 className="text-lead font-semibold mb-1">Sign out</h3>
         <p className="text-sm text-smoke mb-4">End your current session on this device.</p>
         <Button variant="danger" onClick={handleLogout}><LogOut className="size-4" /> Sign out</Button>
       </Card>

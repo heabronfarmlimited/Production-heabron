@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Wallet, Check, X, Send, ShieldCheck, Banknote, Image as ImageIcon } from 'lucide-react';
+import { Check, X, Send, Banknote, Image as ImageIcon } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, EmptyState, StatusPill } from '@/components/ui/Card';
@@ -45,7 +45,6 @@ export default function WalletsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Finance"
         title="Wallets & Manual Payments"
         description="Record manual transfers to agents, confirm purchase proofs, approve payouts, and monitor balances. (Manual flow until the live wallet ships.)"
       />
@@ -94,7 +93,7 @@ function SettlementsTab() {
       {isError && <LoadError label="settlement requests" error={error} />}
       <DataTable
         loading={isLoading}
-        empty={<EmptyState icon={Wallet} title="No settlements" description={`No ${status} settlement requests right now.`} />}
+        empty={<EmptyState title="No settlements" description={`No ${status} settlement requests right now.`} />}
         columns={[
           { key: 'agent', label: 'Agent', render: (r) => <AgentCell agent={r.agent} /> },
           { key: 'amount', label: 'Amount', align: 'right', render: (r) => <span className="font-semibold">{formatNaira(r.amount)}</span> },
@@ -216,7 +215,7 @@ function DisbursementsTab() {
       {isError && <LoadError label="disbursements" error={error} />}
       <DataTable
         loading={isLoading}
-        empty={<EmptyState icon={Banknote} title="No disbursements yet" description="Record a transfer to a field agent to get started." />}
+        empty={<EmptyState title="No disbursements yet" description="Record a transfer to a field agent to get started." />}
         columns={[
           { key: 'agent', label: 'Agent', render: (r) => <AgentCell agent={r.agent} /> },
           { key: 'amount', label: 'Amount', align: 'right', render: (r) => <span className="font-semibold">{formatNaira(r.amount)}</span> },
@@ -348,7 +347,7 @@ function PurchaseProofsTab() {
       {isError && <LoadError label="purchase proofs" error={error} />}
       <DataTable
         loading={isLoading}
-        empty={<EmptyState icon={ShieldCheck} title="Nothing here" description={`No ${status} purchase proofs.`} />}
+        empty={<EmptyState title="Nothing here" description={`No ${status} purchase proofs.`} />}
         columns={[
           { key: 'agent', label: 'Agent', render: (r) => <AgentCell agent={r.agent} /> },
           { key: 'recipient_name', label: 'For farmer', render: (r) => r.recipient_name || '—' },
@@ -440,10 +439,10 @@ function WalletsTab() {
       {isError && <LoadError label="agent wallets" error={error} />}
       <DataTable
         loading={isLoading}
-        empty={<EmptyState icon={Wallet} title="No agent wallets" description="A wallet is created the first time you disburse funds to an agent." />}
+        empty={<EmptyState title="No agent wallets" description="A wallet is created the first time you disburse funds to an agent." />}
         columns={[
           { key: 'agent', label: 'Agent', render: (r) => <AgentCell agent={r.agent} /> },
-          { key: 'balance', label: 'Balance', align: 'right', render: (r) => <span className="font-display text-lg font-semibold">{formatNaira(r.balance)}</span> },
+          { key: 'balance', label: 'Balance', align: 'right', render: (r) => <span className="text-lead font-semibold">{formatNaira(r.balance)}</span> },
           { key: 'status', label: 'Status', render: (r) => <StatusPill status={r.status} /> },
           { key: 'updated_at', label: 'Last activity', render: (r) => relativeTime(r.updated_at) },
         ]}

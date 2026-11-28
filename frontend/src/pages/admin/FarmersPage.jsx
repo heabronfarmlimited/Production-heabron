@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Search, Sprout } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, TierPill, EmptyState } from '@/components/ui/Card';
-import { Input } from '@/components/ui/Input';
+import { FilterBar, SearchField, GradeFilter } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatDate, formatScore } from '@/lib/utils';
 
@@ -58,8 +57,10 @@ export default function FarmersPage() {
         const t = cs?.creditTier ?? cs?.credit_tier ?? r.credit_tier;
         return (
           <div className="flex items-center justify-end gap-2">
-            <span className="tabular font-display text-lg font-semibold">{formatScore(s)}</span>
-            <TierPill tier={t} />
+            <span className="tabular text-lead font-semibold">{formatScore(s)}</span>
+            {/* The mark alone. The label beside it repeated what the letter
+                already says, three times per row, twenty rows per page. */}
+            <TierPill tier={t} showLabel={false} />
           </div>
         );
       },
@@ -69,30 +70,18 @@ export default function FarmersPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Borrowers" title="Farmers" description="Every smallholder farmer onboarded onto CoopScore." />
+      <PageHeader title="Farmers" description="Every smallholder farmer onboarded onto CoopScore." />
 
-      <Card padded={false} className="mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-smoke" />
-            <Input placeholder="Search by name…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="pl-10" />
-          </div>
-          {/* Tier values must be uppercase A-D — the backend validator rejects
-              anything else with a 422. */}
-          <select
-            value={tier}
-            onChange={(e) => { setTier(e.target.value); setPage(1); }}
-            className="input max-w-[200px]"
-            aria-label="Filter by credit tier"
-          >
-            <option value="">All tiers</option>
-            <option value="A">Tier A — Excellent</option>
-            <option value="B">Tier B — Good</option>
-            <option value="C">Tier C — Moderate</option>
-            <option value="D">Tier D — At Risk</option>
-          </select>
-        </div>
-      </Card>
+      <FilterBar>
+        <SearchField
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Search farmers by name"
+        />
+        {/* Grade values must be uppercase A–D — the backend validator
+            rejects anything else with a 422. */}
+        <GradeFilter value={tier} onChange={(e) => { setTier(e.target.value); setPage(1); }} />
+      </FilterBar>
 
       {/* FIXED — the page had no error state: a failed fetch left an empty
           table that read as "no farmers". */}
@@ -111,7 +100,6 @@ export default function FarmersPage() {
         onRowClick={(r) => navigate(`/admin/farmers/${r.id}`)}
         empty={
           <EmptyState
-            icon={Sprout}
             title={search || tier ? 'No farmers match these filters' : 'No farmers yet'}
             description={search || tier ? 'Clear the search or tier filter to see everyone.' : 'Farmers appear here once field agents onboard them.'}
           />

@@ -57,7 +57,6 @@ export default function CooperativeDetailPage() {
       </button>
 
       <PageHeader
-        eyebrow="Cooperative"
         title={c.name || 'Cooperative'}
         description={[c.lga, c.state].filter(Boolean).join(', ')}
         actions={
@@ -81,13 +80,13 @@ export default function CooperativeDetailPage() {
         <MetricCard label="Average score" value={formatScore(s?.average_score)} sub={s?.cooperative_tier ? `Tier ${s.cooperative_tier}` : 'Unscored'} tone="primary" />
         <MetricCard label="Total members" value={formatNumber(s?.total_farmers || c.total_members || 0)} icon={Users} />
         <MetricCard label="Scored" value={formatNumber(s?.scored_farmers || 0)} />
-        <MetricCard label="Tier D members" value={formatNumber(s?.tier_d_count || 0)} sub="At-risk" />
+        <MetricCard label="Grade D members" value={formatNumber(s?.tier_d_count || 0)} sub="Lowest grade" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <Card>
-          <p className="eyebrow mb-1">Member distribution</p>
-          <h3 className="font-display text-xl font-semibold mb-5">By tier</h3>
+          <p className="section-title mb-1">Member distribution</p>
+          <h3 className="text-lead font-semibold mb-5">By tier</h3>
           <div className="space-y-3">
             {['A','B','C','D'].map((t) => (
               <div key={t} className="flex items-center justify-between">
@@ -99,8 +98,8 @@ export default function CooperativeDetailPage() {
         </Card>
 
         <Card>
-          <p className="eyebrow mb-1">Trend</p>
-          <h3 className="font-display text-xl font-semibold mb-5">Member score average</h3>
+          <p className="section-title mb-1">Trend</p>
+          <h3 className="text-lead font-semibold mb-5">Member score average</h3>
           {trend.length === 0 ? (
             <p className="text-sm text-smoke py-12 text-center">No score history yet.</p>
           ) : (
@@ -117,8 +116,8 @@ export default function CooperativeDetailPage() {
       </div>
 
       <Card padded className="mb-6">
-        <p className="eyebrow mb-1">Profile</p>
-        <h3 className="font-display text-xl font-semibold mb-4">Cooperative details</h3>
+        <p className="section-title mb-1">Profile</p>
+        <h3 className="text-lead font-semibold mb-4">Cooperative details</h3>
         <dl className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <KV label="Leader" value={c.leader_name || '—'} />
           <KV label="Leader phone" value={c.leader_phone || '—'} icon={Phone} />
@@ -160,8 +159,8 @@ export default function CooperativeDetailPage() {
       </Card>
 
       <Card padded className="mb-6">
-        <p className="eyebrow mb-1">Members</p>
-        <h3 className="font-display text-xl font-semibold mb-4">{formatNumber((report.members || []).length)} farmers</h3>
+        <p className="section-title mb-1">Members</p>
+        <h3 className="text-lead font-semibold mb-4">{formatNumber((report.members || []).length)} farmers</h3>
         {(report.members || []).length === 0 && (
           <p className="text-sm text-smoke py-6 text-center">No farmers registered to this cooperative yet.</p>
         )}
@@ -191,8 +190,8 @@ export default function CooperativeDetailPage() {
       </Card>
 
       <Card padded>
-        <p className="eyebrow mb-1">Loans</p>
-        <h3 className="font-display text-xl font-semibold mb-4">Financing history</h3>
+        <p className="section-title mb-1">Loans</p>
+        <h3 className="text-lead font-semibold mb-4">Financing history</h3>
         {!Array.isArray(report.financingHistory) || report.financingHistory.length === 0 ? (
           <p className="text-sm text-smoke py-6 text-center">No financing history yet.</p>
         ) : (
@@ -220,7 +219,7 @@ export default function CooperativeDetailPage() {
 function KV({ label, value, icon: Icon }) {
   return (
     <div>
-      <p className="text-xs text-smoke uppercase tracking-wider mb-0.5 flex items-center gap-1">
+      <p className="text-meta text-slate-500 mb-0.5 flex items-center gap-1">
         {Icon && <Icon className="size-3" />}{label}
       </p>
       <p className="font-medium text-ink">{value}</p>

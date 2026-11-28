@@ -57,6 +57,12 @@ const { supabaseAdmin } = require('../../config/supabase');
 const { fetchAllRows } = require('../../utils/pagination');
 const { chunk } = require('../../utils/profiles');
 const { summarizeFarms } = require('../farms');
+const {
+  computeLoanLimit,
+  verifiedAcresOf,
+  lastFullyRepaid,
+  resolveLoanLimitInputs,
+} = require('../loan-limit');
 const logger = require('../../utils/logger');
 
 const MODEL_VERSION = 'v3.0';
@@ -89,7 +95,19 @@ const DEFAULT_ACTIVE = 0;
 const RECOVERY_CLEAN_CYCLES = 2;
 
 /** Tier thresholds, inclusive lower bound (spec section 5). */
-const TIER_THRESHOLDS = { A: 90, B: 85, C: 75 };
+/**
+ * Tier bands.
+ *
+ * A was 90 and is now 95, per the loan document, which raises the bar for
+ * the only grade that unlocks the full land ceiling and a 2x step-up. B and
+ * C are unchanged: the document gives B >= 85 and leaves the C and D
+ * cut-offs explicitly "to be confirmed", so the existing boundary stands
+ * rather than being invented here.
+ *
+ * These four numbers decide both the badge a lender sees and how much money
+ * the limit allows, so they live in one place and nowhere else.
+ */
+const TIER_THRESHOLDS = { A: 95, B: 85, C: 75 };
 
 /**
  * First-cycle ceiling (spec section 7).
@@ -340,35 +358,78 @@ function computeRepaymentScore({
 }
 
 /**
- * Recommended loan limit — tunable heuristic for the financing summary card.
- * Scales with farm capacity, tier, and proven cycles.
+ * The farmer's primary crop, for the input-cost lookup.
  *
- * NOTE: PER_ACRE is a business constant, not measured data. It is named and
- * kept in one place so the team can tune it; it is NOT derived from anything
- * in the database, and the UI should present the range as indicative.
+ * Primary farm first, then the oldest — the same ordering `services/farms`
+ * uses, so the crop the cost is drawn from is the crop the rest of the
+ * platform calls this farmer's main one.
  */
-const PER_ACRE_NGN = 35000;
-
-function computeRecommendedLoan({ farmSizeAcres = 0, tier = 'D', cycleCount = 0, hasActiveDefault = false }) {
-  const acres = Number(farmSizeAcres);
-  if (hasActiveDefault || !Number.isFinite(acres) || acres <= 0) {
-    return {
-      min: 0,
-      max: 0,
-      reason: hasActiveDefault ? 'Active default — new financing on hold' : 'Insufficient farm data',
-    };
-  }
-  const tierMult = { A: 1.0, B: 0.85, C: 0.6, D: 0.35 }[tier] || 0.35;
-  const cycleMult = Math.min(1 + cycleCount * 0.15, 1.6); // grows with repayment track record
-  const base = acres * PER_ACRE_NGN * tierMult * cycleMult;
-  const min = Math.round((base * 0.8) / 1000) * 1000;
-  const max = Math.round(base / 1000) * 1000;
-  const reason =
-    cycleCount > 0
-      ? `Based on ${cycleCount}-cycle repayment history + ${acres} acre yield capacity`
-      : `Based on ${acres} acre yield capacity (no repayment history yet)`;
-  return { min, max, reason };
+function primaryCropOf(farmProfiles) {
+  if (!Array.isArray(farmProfiles) || farmProfiles.length === 0) return null;
+  const ordered = [...farmProfiles].sort((a, b) => {
+    if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+    return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+  });
+  return ordered.find((f) => f && f.crop_type)?.crop_type || null;
 }
+
+/**
+ * The most recent loan this farmer repaid in full, across every cycle.
+ *
+ * Deliberately a second query rather than a reuse of the repayment-score
+ * data: that block reads only the CURRENT cycle's repayments, because that
+ * is all the score needs. Reusing it would mean a farmer whose repaid loan
+ * was two seasons ago has no proven history and is recommended nothing.
+ */
+async function lastFullyRepaidForFarmer(sb, financing) {
+  const loans = (financing || []).filter((f) => f && f.id);
+  if (loans.length === 0) return 0;
+
+  const { data, error } = await sb
+    .from('repayment_records')
+    .select('financing_request_id, amount_paid')
+    .in(
+      'financing_request_id',
+      loans.map((l) => l.id)
+    )
+    .eq('voided', false)
+    .limit(5000);
+
+  if (error) {
+    // Treated as "no proven history" rather than thrown: a failed read here
+    // must not stop a farmer being scored, and the conservative outcome is
+    // a smaller limit, never a larger one.
+    logger.error(
+      { err: error.message, code: error.code },
+      'repayment history read failed — the loan limit falls back to no proven repayment'
+    );
+    return 0;
+  }
+
+  const byLoan = new Map();
+  for (const row of data || []) {
+    const list = byLoan.get(row.financing_request_id) || [];
+    list.push(row);
+    byLoan.set(row.financing_request_id, list);
+  }
+  return lastFullyRepaid(loans, byLoan, loanPrincipal);
+}
+
+/**
+ * The old recommended-loan heuristic lived here:
+ *
+ *   acres x N35,000 x tierMultiplier x cycleMultiplier
+ *
+ * It is gone, not deprecated, because every input to it was wrong in a way
+ * that produced a confident number: the acreage was whatever the farmer
+ * said, Tier D still got 35%, and the cycle multiplier counted loans that
+ * were disbursed rather than repaid.
+ *
+ * The replacement is `services/loan-limit`, which caps the figure by both
+ * agent-verified land and proven repayment and returns a status explaining
+ * any zero. It is a separate module because its arithmetic has five branches
+ * that each need testing without a database.
+ */
 
 /**
  * Resolve a regional yield benchmark, narrowest match first.
@@ -458,7 +519,11 @@ async function recalculateFarmerScore(farmerId, { triggerReason = 'manual' } = {
   const { data: farmer, error: ferr } = await sb
     .from('farmers')
     .select(
-      'id, state, lga, cooperative_id, farm_profiles(id, farm_size_acres, computed_area_acres, is_primary, created_at)'
+      // `gps_mapped` and `crop_type` are here for the loan limit: the first
+      // decides which acres count as verified, the second picks the input
+      // cost per acre. Both were previously unread, which is why the limit
+      // could only ever be a function of self-reported size.
+      'id, state, lga, cooperative_id, farm_profiles(id, farm_size_acres, computed_area_acres, gps_mapped, crop_type, is_primary, created_at)'
     )
     .eq('id', farmerId)
     .maybeSingle();
@@ -589,7 +654,27 @@ async function recalculateFarmerScore(farmerId, { triggerReason = 'manual' } = {
   const finalScore = truncateOneDecimal(clamp(rawFinal, 0, SCORE_MAX));
   const tier = tierForScore(finalScore);
 
-  const loan = computeRecommendedLoan({ farmSizeAcres: farmSize, tier, cycleCount, hasActiveDefault });
+  /**
+   * The recommended limit.
+   *
+   * `lastFullyRepaid` needs every loan's repayments, not just the current
+   * cycle's — the block above only read the repayments of `financing[0]`,
+   * because that is all the repayment SCORE needs. A farmer who repaid a
+   * loan two seasons ago and has an open one now would otherwise show no
+   * proven history at all and be recommended nothing.
+   */
+  const repaidAmount = await lastFullyRepaidForFarmer(sb, financing);
+  const limitInputs = await resolveLoanLimitInputs(sb, {
+    crop: primaryCropOf(farmer.farm_profiles),
+    state: farmer.state,
+  });
+  const loan = computeLoanLimit({
+    tier,
+    verifiedAcres: verifiedAcresOf(farmer.farm_profiles),
+    lastFullyRepaidNgn: repaidAmount,
+    hasActiveDefault,
+    ...limitInputs,
+  });
 
   const { error: upsertErr } = await sb.from('credit_scores').upsert(
     {
@@ -607,6 +692,14 @@ async function recalculateFarmerScore(farmerId, { triggerReason = 'manual' } = {
       recommended_loan_min: loan.min,
       recommended_loan_max: loan.max,
       recommended_loan_reason: loan.reason,
+      // The status is what lets a zero explain itself. Without it the
+      // partner report hid the card whenever the amount was zero, so a
+      // lender could not tell "we decline this farmer" from "this page is
+      // broken".
+      recommended_loan_status: loan.status,
+      land_ceiling_ngn: loan.landCeiling,
+      verified_acres: verifiedAcresOf(farmer.farm_profiles),
+      last_repaid_loan_ngn: repaidAmount,
       model_version: MODEL_VERSION,
       last_calculated_at: new Date().toISOString(),
     },
@@ -825,7 +918,7 @@ module.exports = {
   effectiveDueDate,
   computeProductionScore,
   computeRepaymentScore,
-  computeRecommendedLoan,
+  computeLoanLimit,
   recalculateFarmerScore,
   recalculateCooperativeScore,
   safeRecalculateFarmer,

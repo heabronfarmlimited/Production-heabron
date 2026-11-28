@@ -14,6 +14,12 @@ const required = [
   // recover an account, so a deployment missing this is not serviceable and
   // should not start.
   'RESEND_API_KEY',
+  // The key for BVN/NIN duplicate detection. Without it the hash cannot be
+  // computed, so either every write fails or — far worse, if it were
+  // defaulted — duplicates stop being detected with nothing in the logs to
+  // say so. A BVN is 11 digits, so an unkeyed hash would also be reversible
+  // by anyone who obtained the table. See services/identity/hash.js.
+  'IDENTITY_HASH_PEPPER',
 ];
 
 /** The value this file used to fall back to, which is committed to the repo. */
@@ -105,6 +111,15 @@ module.exports = {
     secret: process.env.JWT_SECRET || PLACEHOLDER_JWT_SECRET,
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+  },
+
+  identity: {
+    /**
+     * HMAC key for BVN/NIN hashes. No default on purpose: a shared fallback
+     * would be no protection at all for an 11-digit value, and setting it
+     * later would orphan every hash written before it.
+     */
+    hashPepper: process.env.IDENTITY_HASH_PEPPER || null,
   },
 
   supabase: {

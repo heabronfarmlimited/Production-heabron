@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, EmptyState, Skeleton, TierPill } from '@/components/ui/Card';
@@ -21,9 +20,8 @@ export default function PartnerWatchlistPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Risk monitoring"
         title="Cooperatives to watch"
-        description="Borrowers your organization has financed that are currently in Tier C or Tier D."
+        description="Borrowers you have financed whose grade has fallen to C or D."
       />
 
       {/* FIXED — no error state: a failed request showed "Nothing on watch",
@@ -37,9 +35,8 @@ export default function PartnerWatchlistPage() {
       ) : rows.length === 0 ? (
         <Card padded>
           <EmptyState
-            icon={AlertTriangle}
             title="Nothing on watch"
-            description="All cooperatives in your portfolio are scoring at Tier A or B. Keep an eye on this page over time as scores update."
+            description="Every cooperative you have financed is at grade A or B. Scores change each season, so this page is worth checking."
           />
         </Card>
       ) : (
@@ -52,7 +49,7 @@ export default function PartnerWatchlistPage() {
             { key: 'tier', label: 'Tier', render: (r) => <TierPill tier={r.cooperative_tier} /> },
             // FIXED — Number(null).toFixed(1) printed "NaN".
             { key: 'average_score', label: 'Score', align: 'right', render: (r) => formatScore(r.average_score) },
-            { key: 'tier_d_count', label: 'Tier D members', align: 'right', render: (r) => formatNumber(r.tier_d_count) },
+            { key: 'tier_d_count', label: 'Grade D members', align: 'right', render: (r) => formatNumber(r.tier_d_count) },
             { key: 'total_farmers', label: 'Total members', align: 'right', render: (r) => formatNumber(r.total_farmers) },
             { key: 'last_calculated_at', label: 'Last calc', render: (r) => formatDate(r.last_calculated_at) },
           ]}

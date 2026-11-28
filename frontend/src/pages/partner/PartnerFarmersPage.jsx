@@ -39,7 +39,6 @@ export default function PartnerFarmersPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Borrower network"
         title="All farmers"
         description="Complete farmer directory with credit scores — open any profile for the full picture, even before a request reaches you."
       />
@@ -146,7 +145,7 @@ export default function PartnerFarmersPage() {
                           </div>
                           <div>
                             <div className="font-medium text-ink">{f.full_name}</div>
-                            <div className="text-[11px] text-smoke capitalize">{f.gender || ''}{f.lga ? ` · ${f.lga}` : ''}</div>
+                            <div className="text-meta text-smoke capitalize">{f.gender || ''}{f.lga ? ` · ${f.lga}` : ''}</div>
                           </div>
                         </div>
                       </td>

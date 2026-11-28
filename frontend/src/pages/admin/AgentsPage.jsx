@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Search, Pause, Play, UserCheck } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ExportButton } from '@/components/shared/ExportButton';
 import { EmptyState, StatusPill, Card } from '@/components/ui/Card';
+import { FilterBar, SearchField } from '@/components/ui/FilterBar';
 import { Button } from '@/components/ui/Button';
-import { Input, Field, Textarea } from '@/components/ui/Input';
+import { Field, Textarea } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatDate } from '@/lib/utils';
@@ -93,7 +94,6 @@ export default function AgentsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="People"
         title="Field Agents"
         description="Manage all agents who collect cooperative + farmer data on the ground."
         actions={
@@ -108,32 +108,25 @@ export default function AgentsPage() {
         }
       />
 
-      <Card padded={false} className="mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-smoke" />
-            <Input
-              placeholder="Search by name…"
-              aria-label="Search agents by name"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="pl-10"
-            />
-          </div>
-          <select
-            value={status}
-            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            className="input max-w-[200px]"
-            aria-label="Filter agents by status"
-          >
+      <FilterBar>
+        <SearchField
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Search agents by name"
+        />
+        <select
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="input max-w-[12rem]"
+          aria-label="Filter agents by status"
+        >
             {STATUS_OPTIONS.map(([value, label]) => (
               <option key={value || 'all'} value={value}>
                 {label}
               </option>
-            ))}
-          </select>
-        </div>
-      </Card>
+          ))}
+        </select>
+      </FilterBar>
 
       {isError && (
         <Card padded className="mb-4 border-red-200 bg-red-50/60">
@@ -147,7 +140,6 @@ export default function AgentsPage() {
         rows={list?.data}
         empty={
           <EmptyState
-            icon={UserCheck}
             title={search || status ? 'No agents match these filters' : 'No agents yet'}
             description={search || status ? 'Clear the search or status filter.' : 'Approved field-agent applications appear here.'}
           />

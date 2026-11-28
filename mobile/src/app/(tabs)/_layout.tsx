@@ -14,12 +14,10 @@ import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import { TabBarIcon } from '../../components/TabBarIcon';
-import { colors } from '../../core/theme/colors';
-import { h, r, spMin } from '../../core/theme/responsive';
+import { space, theme } from '../../core/theme/tokens';
 import { fontWeights } from '../../core/theme/typography';
 
-/** Dart: `AppColors.getColorFromHex('#DEE2E6')`. */
-const BAR_BORDER = '#DEE2E6';
+
 
 export default function TabsLayout() {
   return (
@@ -29,8 +27,8 @@ export default function TabsLayout() {
         tabBarStyle: styles.bar,
         tabBarItemStyle: styles.item,
         tabBarLabelStyle: styles.label,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.grey,
+        tabBarActiveTintColor: theme.actionPrimary,
+        tabBarInactiveTintColor: theme.textMuted,
         // Dart `InkSparkle` with a yellow splash; RN has no splash colour here.
         tabBarHideOnKeyboard: true,
       }}
@@ -81,27 +79,35 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
+  /*
+   * The bar.
+   *
+   * Height is NOT scaled by a screen ratio any more. The old `h(80)` made
+   * the bar 68pt on a short Android and 92pt on a tall one, which is the
+   * wrong axis entirely: the bar's job is to hold a 48pt touch target and a
+   * label, and that is the same job on every phone. The safe-area inset
+   * underneath it is what varies, and the navigator adds that itself.
+   */
   bar: {
-    height: h(80),
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: BAR_BORDER,
-    // Dart: EdgeInsets.only(right: 16, left: 12)
-    paddingLeft: r(12),
-    paddingRight: r(16),
-    paddingTop: r(8),
-    // Dart `showElevation: false` on the home screen.
+    height: 64,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
+    paddingHorizontal: space.sm,
+    backgroundColor: theme.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.border,
     elevation: 0,
     shadowOpacity: 0,
   },
-  item: {
-    paddingVertical: r(4),
-  },
+  item: { paddingVertical: space.xs },
   label: {
-    fontSize: spMin(10),
-    fontFamily: fontWeights.regular,
-    fontWeight: '400',
-    // Dart: 4px gap between icon and label.
-    marginTop: r(4),
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: fontWeights.medium,
+    marginTop: space.xs,
+    // The label is a fixed one-line anchor under a fixed-height bar; an OS
+    // font multiplier on top of it wraps it to two lines and clips both.
+    // The setting is honoured everywhere it can be.
+    includeFontPadding: false,
   },
 });

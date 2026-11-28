@@ -39,12 +39,13 @@ import { AppButton } from '../../../components/AppButton';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { Icon } from '../../../components/Icon';
+import { GradeMark, type Grade } from '../../../components/ui/Status';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { resolveCoopTierColor, titleCase } from '../../../core/utils/format';
+import { titleCase } from '../../../core/utils/format';
 import { useAuthStore } from '../../auth/model/authStore';
 import type { Farmer } from '../../farmers/model/farmer';
 import { BottomSheet } from '../components/BottomSheet';
@@ -63,6 +64,12 @@ import {
   cooperativeFarmerCount,
   cooperativeLocation,
 } from '../model/cooperative';
+
+/** Accepts 'a', 'A', 'Tier A' or an empty string; anything else is unscored. */
+function normaliseGrade(tier?: string | null): Grade {
+  const letter = String(tier ?? '').trim().toUpperCase().replace(/^TIER\s*/, '');
+  return (['A', 'B', 'C', 'D'] as const).find((g) => g === letter) ?? null;
+}
 
 /** Dart: `bgColor: Color.fromRGBO(242, 255, 246, 1)` on 'Request Financing'. */
 const REQUEST_FINANCING_BG = 'rgb(242, 255, 246)';
@@ -144,15 +151,8 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
         </View>
 
         <View style={styles.tierBlock}>
-          <Text style={styles.tierLabel}>Coop Tier</Text>
-          <Text
-            style={[
-              styles.tierValue,
-              { color: resolveCoopTierColor(cooperative.cooperativeTier) },
-            ]}
-          >
-            {titleCase(cooperative.cooperativeTier)}
-          </Text>
+          <GradeMark grade={normaliseGrade(cooperative.cooperativeTier)} size={44} showLabel={false} />
+          <Text style={styles.tierLabel}>Cooperative grade</Text>
         </View>
       </View>
 
@@ -483,11 +483,6 @@ const styles = StyleSheet.create({
     fontSize: spMin(12),
     fontFamily: fontWeights.medium,
     fontWeight: '500',
-    textAlign: 'right',
-  },
-  tierValue: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
     textAlign: 'right',
   },
   sectionLabel: {

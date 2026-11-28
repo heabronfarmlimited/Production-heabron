@@ -9,8 +9,6 @@ import {
   formatRelativeTime,
   isEmpty,
   maskEmail,
-  resolveCoopScoreColor,
-  resolveCoopTierColor,
   resolveStatusColor,
   titleCase,
 } from '../format';
@@ -104,25 +102,26 @@ describe('status colours', () => {
     expect(resolveStatusColor('APPROVED')).toBe(colors.success);
   });
 
-  it('maps cooperative tiers a / b / other', () => {
-    expect(resolveCoopTierColor('a')).toBe(colors.success);
-    expect(resolveCoopTierColor('A')).toBe(colors.success);
-    expect(resolveCoopTierColor('b')).toBe(colors.orange);
-    expect(resolveCoopTierColor('d')).toBe(colors.red);
-  });
-
-  it('bands credit scores', () => {
-    expect(resolveCoopScoreColor(95)).toBe(colors.green);
-    expect(resolveCoopScoreColor(70)).toBe(colors.orange);
-    expect(resolveCoopScoreColor(50)).toBe(colors.yellow);
-    expect(resolveCoopScoreColor(10)).toBe(colors.red);
-  });
-
-  it('keeps the Dart special case for a score of exactly 5', () => {
-    // Preserved deliberately so scores render as they did before; see the
-    // note on resolveCoopScoreColor.
-    expect(resolveCoopScoreColor(5)).toBe(colors.success);
-  });
+  /*
+   * `resolveCoopTierColor` and `resolveCoopScoreColor` were deleted, and
+   * their tests with them.
+   *
+   * Both returned Material's Colors.green / orange / yellow / red —
+   * #FFEB3B among them, which is 1.3:1 on white and not visible outdoors —
+   * and both carried the whole meaning in that colour, so neither worked
+   * for a colour-blind agent or one standing in the sun.
+   *
+   * The score bands also DISAGREED with the platform's: the colour switched
+   * at 80 / 60 / 40 while a grade switches at 95 / 85 / 75, so a farmer at
+   * 82 was painted "good" green and graded C. And the function opened with
+   * `if (value === 5) return colors.success`, a leftover that rendered a
+   * score of 5 as healthy while 19 rendered red; a test below used to pin
+   * that quirk in place.
+   *
+   * They are replaced by `GradeMark`, which draws the A–D letter with a
+   * colour AND a shape, and by `gradeForScore`, whose own test checks the
+   * boundaries against the backend's TIER_THRESHOLDS.
+   */
 });
 
 describe('text helpers', () => {

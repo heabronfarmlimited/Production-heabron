@@ -18,10 +18,13 @@
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GradeMark } from '../../../components/ui/Status';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { resolveCoopScoreColor, titleCase } from '../../../core/utils/format';
+import { titleCase } from '../../../core/utils/format';
+import { gradeForScore } from '../../farmers/components/FarmerScoreTile';
 import { resolveFarm, type Farmer } from '../../farmers/model/farmer';
 
 export interface FarmerScoreTileProps {
@@ -80,9 +83,13 @@ export function FarmerScoreTile({ farmer, onPress }: FarmerScoreTileProps) {
           ) : null}
         </View>
 
-        <Text style={[styles.score, { color: resolveCoopScoreColor(score) }]}>
-          {`CoopScore: ${score}`}
-        </Text>
+        {/* The grade mark, as on every other list in the product. The
+            words "CoopScore:" repeated on every row, and the colour came
+            from Material's green/orange/red. */}
+        <View style={styles.scoreCol}>
+          <GradeMark grade={gradeForScore(score)} size={32} />
+          {score != null ? <Text style={styles.scoreNumber}>{score}</Text> : null}
+        </View>
       </Pressable>
 
       <View style={styles.divider} />
@@ -125,11 +132,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: colors.grey,
   },
-  score: {
-    fontSize: spMin(12),
+  scoreCol: { alignItems: 'center', gap: 2 },
+  scoreNumber: {
+    fontSize: 13,
+    lineHeight: 17,
+    color: theme.textMuted,
+    fontVariant: ['tabular-nums'],
     fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    marginLeft: r(8),
   },
   divider: {
     height: 1,

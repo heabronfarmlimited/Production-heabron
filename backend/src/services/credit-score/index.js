@@ -23,7 +23,9 @@
  *     decimal — truncated, not rounded, so a score cannot be inflated across a
  *     tier boundary (spec section 4).
  *
- *   Tiers: A 90-100 | B 85-89 | C 75-84 | D 0-74
+ *   Tiers: A 95-100 | B 85-94 | C 75-84 | D 0-74 (TIER_THRESHOLDS below;
+ *     this header said 'A 90-100' and the constant said 95 — the constant
+ *     was and is right, so the header is now correct too)
  *
  *   First cycle (no disbursed/completed loan yet): Production only, capped at
  *     84 so a new borrower cannot reach Tier A or B limits before showing any

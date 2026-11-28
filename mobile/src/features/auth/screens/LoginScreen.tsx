@@ -1,37 +1,45 @@
 /**
- * Login — ported from
- * modules/authentication/presentation/view/login_view.dart
+ * Sign in.
  *
- * Layout from Dart, top to bottom: `app_bar_bg.png` header image, an
- * `AuthBackButton` over it, then 200 vertical space, 'Welcome Back' (24sp
- * w600), 20 space, the two-line subtitle (16sp w500 grey, centred), 32 space,
- * Email, 16 space, Password, 17 space, right-aligned 'Forgot Password? ',
- * 71 space, the Log in button, a Spacer, and the sign-up prompt.
+ * WHAT CHANGED
  *
- * NOTE — the Dart screen rendered `AuthBackButton` twice (a copy/paste
- * duplicate); only one is rendered here.
+ * The screen was a direct transcription of the Flutter layout, spacers and
+ * all: a header photograph, then `SizedBox(height: 200)`, then the title,
+ * then 20, 32, 16, 17 and 71pt of hard-coded vertical space before the
+ * button. Those numbers were measured against one 383x852 canvas and scaled
+ * by a ratio everywhere else, so on a 667pt-tall iPhone SE the 200pt gap
+ * pushed the password field under the keyboard, and on a tall Android the
+ * 71pt gap left the button floating in the middle of nothing.
+ *
+ * The space is now structural — a header, the form, the actions — and the
+ * form sits at the top of the scroll area where the keyboard cannot bury
+ * it.
+ *
+ * "Welcome Back" over "Sign in to CoopScore Field Agent" was two headings
+ * saying one thing, the second of which was the app's own name read back to
+ * someone who has just opened it. One line now, and it says what to do.
+ *
+ * FIXED, kept: the Dart screen rendered `AuthBackButton` twice.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
-import { AppSkeleton } from '../../../components/AppSkeleton';
-import { AppTextField } from '../../../components/AppTextField';
-import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
+import { Button } from '../../../components/ui/Button';
+import { PasswordField, TextField } from '../../../components/ui/Field';
+import { Screen } from '../../../components/ui/Surface';
 import { routes } from '../../../core/navigation/routes';
-import { images } from '../../../core/theme/assets';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { EmailIcon, PasswordIcon } from '../components/FieldIcons';
+import { space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { useLogin } from '../hooks/useAuth';
 import { loginSchema, type LoginForm } from '../model/validation';
 
 export function LoginScreen() {
   const router = useRouter();
+  const { type } = useResponsive();
   const { mutate: login, isPending } = useLogin();
 
   const {
@@ -40,179 +48,124 @@ export function LoginScreen() {
     formState: { errors },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    // Dart: AutovalidateMode.onUserInteraction
-    mode: 'onTouched',
-    // NOTE — the Dart controller shipped kDebugMode credential prefills.
-    // Deliberately omitted.
     defaultValues: { email: '', password: '' },
   });
 
   const onSubmit = (values: LoginForm) => {
-    login({
-      email: values.email.trim().toLowerCase(),
-      password: values.password.trim(),
-    });
+    login(values);
   };
 
   return (
-    <AppSkeleton isBusy={isPending} bodyPadding={styles.noPadding} scrollable>
-      <Image source={images.appBarBg} style={styles.headerImage} contentFit="cover" />
-
-      <View style={styles.backButton}>
-        <AuthBackButton />
+    <Screen edges={['top', 'bottom']} background={theme.surface}>
+      <View style={styles.head}>
+        {/*
+          The brand mark, drawn rather than photographed.
+          The header was a stock field photograph stretched across the top,
+          which on a 360pt screen took 180pt of the only screen an agent
+          sees before they can work.
+        */}
+        <View style={styles.mark}>
+          <Icon.Farmer size={26} color={theme.textOnBrand} />
+        </View>
+        <Text style={[type('title'), styles.title]}>Sign in</Text>
+        <Text style={[type('body'), styles.subtitle]}>
+          CoopScore field agent. Use the email Heabron registered for you.
+        </Text>
       </View>
 
-      <View style={styles.body}>
-        <View style={{ height: h(200) }} />
+      <Controller
+        control={control}
+        name="email"
+        render={({ field }) => (
+          <TextField
+            label="Email"
+            placeholder="you@example.com"
+            icon={Icon.Email}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.email?.message}
+            testID="login-email"
+          />
+        )}
+      />
 
-        <Text style={styles.title}>Welcome Back</Text>
+      <Controller
+        control={control}
+        name="password"
+        render={({ field }) => (
+          <PasswordField
+            label="Password"
+            placeholder="Your password"
+            autoComplete="password"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.password?.message}
+            testID="login-password"
+          />
+        )}
+      />
 
-        <View style={{ height: h(20) }} />
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Forgot your password"
+        style={styles.forgot}
+        onPress={() => router.push(routes.forgotPassword)}
+        hitSlop={10}
+      >
+        <Text style={[type('label'), styles.link]}>Forgot your password?</Text>
+      </Pressable>
 
-        <Text style={styles.subtitle}>{'Sign in to CoopScore Field\nAgent'}</Text>
+      <Button
+        label="Sign in"
+        size="large"
+        loading={isPending}
+        onPress={handleSubmit(onSubmit)}
+        testID="login-submit"
+      />
 
-        <View style={{ height: h(32) }} />
-
-        <Controller
-          control={control}
-          name="email"
-          render={({ field }) => (
-            <AppTextField
-              title="Email"
-              hintText="Enter email"
-              prefix={<EmailIcon />}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              value={field.value}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              error={errors.email?.message}
-              testID="login-email"
-            />
-          )}
-        />
-
-        <View style={{ height: h(16) }} />
-
-        <Controller
-          control={control}
-          name="password"
-          render={({ field }) => (
-            <AppTextField
-              title="Password"
-              hintText="Enter password"
-              isPassword
-              prefix={<PasswordIcon />}
-              autoComplete="password"
-              value={field.value}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              error={errors.password?.message}
-              testID="login-password"
-            />
-          )}
-        />
-
-        <View style={{ height: h(17) }} />
-
+      <View style={styles.signupRow}>
+        <Text style={[type('body'), styles.muted]}>New agent?</Text>
         <Pressable
           accessibilityRole="link"
-          style={styles.forgotWrap}
-          onPress={() => router.push(routes.forgotPassword)}
-          hitSlop={6}
+          accessibilityLabel="Apply to become a field agent"
+          onPress={() => router.push(routes.register)}
+          hitSlop={10}
         >
-          {/* Dart kept the trailing space inside the label. */}
-          <Text style={styles.link}>Forgot Password? </Text>
+          <Text style={[type('body'), styles.link]}>Apply to join</Text>
         </Pressable>
-
-        <View style={{ height: h(71) }} />
-
-        <AppButton
-          text="Log in"
-          loading={isPending}
-          onPress={handleSubmit(onSubmit)}
-          testID="login-submit"
-        />
-
-        <View style={styles.spacer} />
-
-        <View style={styles.signupRow}>
-          <Text style={styles.muted}>Don’t have an account?</Text>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push(routes.register)}
-            hitSlop={6}
-          >
-            <Text style={styles.link}> Sign Up</Text>
-          </Pressable>
-        </View>
-
-        <View style={{ height: h(32) }} />
       </View>
-    </AppSkeleton>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  noPadding: {
-    paddingHorizontal: 0,
-  },
-  headerImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: h(240),
-    width: '100%',
-  },
-  backButton: {
-    paddingHorizontal: r(16),
-    paddingTop: r(8),
-  },
-  body: {
-    flex: 1,
-    paddingHorizontal: r(16),
-    alignItems: 'center',
-  },
-  title: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(24),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
-  subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  forgotWrap: {
-    alignSelf: 'flex-end',
-  },
-  link: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.primary,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  muted: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  spacer: {
-    flex: 1,
-    minHeight: h(24),
-  },
-  signupRow: {
-    flexDirection: 'row',
+  head: { paddingTop: space.xxl, paddingBottom: space.xl },
+  mark: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: theme.surfaceBrand,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: space.lg,
   },
+  title: { fontFamily: fontWeights.bold, color: theme.text },
+  subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 320 },
+
+  forgot: { alignSelf: 'flex-start', marginTop: -space.xs, marginBottom: space.xl },
+  link: { color: theme.textLink, fontFamily: fontWeights.semiBold },
+
+  signupRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xl,
+  },
+  muted: { color: theme.textMuted },
 });

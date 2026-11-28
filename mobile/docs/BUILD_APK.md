@@ -58,10 +58,31 @@ npx eas-cli build --platform android --profile preview
 ```
 npm error `npm ci` can only install packages when your package.json and
 npm error package-lock.json ... are in sync.
+npm error Missing: typescript@7.0.2 from lock file
 ```
 
-Run `npm install`, make sure the updated `package-lock.json` is saved, and
-build again. `npm run check:lock` reproduces this in a few seconds.
+This exact failure happened twice, and the lock file was not the cause — it
+was faithfully recording an unstable tree.
+
+`2g`, a peer shim that both `expo` and `@expo/metro-config` depend on,
+requires `typescript >=5.8.0`. The root used to declare `5.7.3`, which does
+not satisfy that, so npm installed a **second** TypeScript nested under each
+of them — and nothing pinned that one, so it resolved to whatever was newest
+at install time (7.0.2, plus 21 `@typescript/typescript-<platform>`
+binaries). Install on another machine or another day and the tree differs,
+which is why `npm ci` kept rejecting a lock that passed locally.
+
+Root `typescript` is now `5.9.3`, one copy serves everything, and
+`npm run check:lock` fails if a nested copy ever reappears.
+
+If you hit a sync error anyway, rebuild the tree from scratch rather than
+patching it:
+
+```bash
+rm -rf node_modules package-lock.json     # Remove-Item -Recurse -Force node_modules, package-lock.json
+npm install
+npm run check:lock
+```
 
 ## Profiles
 

@@ -110,36 +110,6 @@ export function resolveStatusColor(status?: string | null): string {
   }
 }
 
-/** `resolveCoopTier` — tier A/B/other colour. */
-export function resolveCoopTierColor(tier?: string | null): string {
-  switch ((tier ?? '').toLowerCase()) {
-    case 'a':
-      return colors.success;
-    case 'b':
-      return colors.orange;
-    default:
-      return colors.red;
-  }
-}
-
-/**
- * `resolveCoopScoreColor` — colour for a 0-100 credit score.
- *
- * NOTE — the Dart original special-cases `value == 5` to green before the
- * range checks, which looks like a leftover test condition: a score of 5
- * renders as "good" while 19 renders red. That quirk is preserved here so
- * scores render identically; delete the first branch once confirmed with the
- * product owner.
- */
-export function resolveCoopScoreColor(value: number): string {
-  if (value === 5) return colors.success;
-  if (value >= 80 && value <= 100) return colors.green;
-  if (value >= 60 && value < 80) return colors.orange;
-  if (value >= 40 && value < 60) return colors.yellow;
-  if (value >= 0 && value < 40) return colors.red;
-  return colors.grey;
-}
-
 // ----------------------------------------------------------------- misc
 /** `isObjectEmpty` */
 /**

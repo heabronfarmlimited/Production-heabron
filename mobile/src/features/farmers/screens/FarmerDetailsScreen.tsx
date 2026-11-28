@@ -31,14 +31,16 @@ import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
 import { Icon } from '../../../components/Icon';
+import { GradeMark } from '../../../components/ui/Status';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { resolveCoopScoreColor, titleCase } from '../../../core/utils/format';
+import { titleCase } from '../../../core/utils/format';
 import { showError } from '../../../core/utils/toast';
 import { ActionSheet } from '../components/ActionSheet';
 import { EmptyState } from '../components/EmptyState';
+import { gradeForScore } from '../components/FarmerScoreTile';
 import { ImageGalleryDialog } from '../components/ImageGallery';
 import { DetailRow, InfoCard } from '../components/InfoCard';
 import { OptionsRow } from '../components/OptionsRow';
@@ -184,11 +186,14 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
             </Text>
           </View>
 
+          {/* The grade leads and the number supports it. The number alone,
+              coloured by a Material palette, was the only thing on this
+              screen saying how the farmer stands — and it meant nothing to
+              anyone who had not memorised the bands. */}
           <View style={styles.scoreBlock}>
-            <Text style={styles.scoreLabel}>Score</Text>
-            <View style={{ height: h(4) }} />
-            <Text style={[styles.scoreValue, { color: resolveCoopScoreColor(creditScore) }]}>
-              {creditScore}
+            <GradeMark grade={gradeForScore(creditScore)} size={44} />
+            <Text style={styles.scoreValue}>
+              {creditScore != null ? `Score ${creditScore}` : 'Not yet scored'}
             </Text>
           </View>
         </View>
@@ -585,16 +590,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     marginLeft: r(8),
   },
-  scoreLabel: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    color: colors.grey,
-  },
   scoreValue: {
-    ...textTheme.headlineSmall,
-    fontSize: spMin(16),
+    fontSize: 13,
+    lineHeight: 17,
+    marginTop: 6,
+    color: theme.textMuted,
+    fontVariant: ['tabular-nums'],
     fontFamily: fontWeights.medium,
-    fontWeight: '500',
   },
   cropHeading: {
     ...textTheme.bodyMedium,

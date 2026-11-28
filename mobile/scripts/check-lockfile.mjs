@@ -24,12 +24,39 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bar = '─'.repeat(70);
+
+/**
+ * Is TypeScript installed once, or several times at a floating version?
+ *
+ * This is what actually broke two EAS builds, and it was not the lock file
+ * being careless — it was the lock file faithfully recording an unstable
+ * tree.
+ *
+ * `2g@1.0.1`, a peer shim that `expo` and `@expo/metro-config` both depend
+ * on, requires `typescript >=5.8.0`. While the root declared `5.7.3`, that
+ * hoisted copy did not satisfy it, so npm installed a SECOND TypeScript
+ * nested under each of them — and nothing anywhere pinned that one, so it
+ * resolved to whatever was newest at install time. On this machine that was
+ * 7.0.2, which brings 21 `@typescript/typescript-<platform>` binaries with
+ * it. Install on a different day, or with a different npm, and you get a
+ * different tree: which is exactly why `npm ci` on the builder kept saying
+ * packages were missing from a lock that looked fine locally.
+ *
+ * Raising the root to 5.9.3 collapses it to one copy. This check keeps it
+ * that way, because the symptom is a failed build ten minutes away and the
+ * cause is invisible in a diff.
+ */
+function nestedTypescriptCopies(lock) {
+  return Object.entries(lock.packages || {})
+    .filter(([path]) => /\/node_modules\/typescript$/.test(path))
+    .map(([path, meta]) => `${path} -> ${meta.version}`);
+}
 
 const fail = (msg) => {
   console.error(`\n${bar}\n${msg}\n${bar}\n`);
@@ -60,6 +87,26 @@ if (!existsSync(join(root, 'package-lock.json'))) {
 
   if (res.status === 0) {
     console.log('  OK — the lock file matches package.json');
+
+    const nested = nestedTypescriptCopies(
+      JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')),
+    );
+    if (nested.length > 0) {
+      fail(
+        `The lock matches, but TypeScript is installed ${nested.length + 1} times:\n\n` +
+          `  node_modules/typescript (the one package.json declares)\n` +
+          nested.map((n) => `  ${n}`).join('\n') +
+          '\n\nThe nested copies are not pinned by anything, so they resolve to\n' +
+          'whatever is newest when `npm install` runs — a different tree on a\n' +
+          'different day, and `npm ci` failing on the builder against a lock that\n' +
+          'looked fine here.\n\n' +
+          'Raise the `typescript` devDependency until one copy satisfies every\n' +
+          'range (`2g` needs >=5.8.0), delete package-lock.json and node_modules,\n' +
+          'and run `npm install` again.',
+      );
+    } else {
+      console.log('  OK — one TypeScript, no floating nested copies');
+    }
     console.log(`${bar}\n`);
   } else {
     const out = `${res.stdout || ''}${res.stderr || ''}`;

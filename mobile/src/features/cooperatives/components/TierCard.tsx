@@ -7,10 +7,10 @@
  */
 import { StyleSheet, Text, View } from 'react-native';
 
+import { GradeMark, type Grade } from '../../../components/ui/Status';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { resolveCoopTierColor } from '../../../core/utils/format';
+import { textTheme } from '../../../core/theme/typography';
 
 export interface TierCardProps {
   title: string;
@@ -19,14 +19,22 @@ export interface TierCardProps {
   subtitle: string;
 }
 
+/** Accepts 'a', 'A', 'Tier A' or an empty string; anything else is unscored. */
+function normaliseGrade(tier?: string | null): Grade {
+  const letter = String(tier ?? '').trim().toUpperCase().replace(/^TIER\s*/, '');
+  return (['A', 'B', 'C', 'D'] as const).find((g) => g === letter) ?? null;
+}
+
 export function TierCard({ title, tier, subtitle }: TierCardProps) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{title}</Text>
       <View style={{ height: h(6) }} />
-      <Text style={[styles.tier, { color: resolveCoopTierColor(tier) }]}>
-        {tier.toUpperCase()}
-      </Text>
+      {/* The same mark the farmer lists and the admin portal use. It was
+          the bare letter in Material green/orange/red — three colours that
+          carried the entire meaning, and the "other" branch painted C and D
+          identically. */}
+      <GradeMark grade={normaliseGrade(tier)} size={40} />
       <View style={{ height: h(4) }} />
       <Text style={styles.subtitle} numberOfLines={1}>
         {subtitle}
@@ -48,12 +56,6 @@ const styles = StyleSheet.create({
     ...textTheme.bodySmall,
     fontSize: spMin(12),
     color: colors.grey,
-  },
-  tier: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(22),
-    fontFamily: fontWeights.extraBold,
-    fontWeight: '800',
   },
   subtitle: {
     ...textTheme.bodySmall,

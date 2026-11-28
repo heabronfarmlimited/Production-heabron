@@ -1,157 +1,157 @@
 /**
- * Responsive scaling — replaces `flutter_screenutil`.
+ * Sizes, in device-independent pixels.
  *
- * app.dart declared:
- *   ScreenUtilInit(designSize: Size(383, 852), minTextAdapt: true, splitScreenMode: true)
+ * This module used to multiply every size in the app by a ratio derived from
+ * the screen, the way `flutter_screenutil` did in the Dart original. It no
+ * longer scales anything: `h(20)` is 20, `r(12)` is 12, `spMin(14)` is 14.
+ * The call sites are unchanged — 1,502 of them across 103 files — and the
+ * sizes they ask for are now the sizes they get.
  *
- * The Dart call sites use four suffixes, each mapped to a function here:
- *   `.w`    -> scaleWidth   (scale against design width)
- *   `.h`    -> scaleHeight  (scale against design height)
- *   `.r`    -> scaleRadius  (scale by the smaller of the two ratios)
- *   `.sp`   -> scaleFont    (font scale)
- *   `.spMin`-> scaleFontMin (font scale, capped at 1 — `minTextAdapt: true`)
+ * WHY THE SCALING HAD TO GO
  *
- * The public API is unchanged; what changed is how far each ratio is allowed to
- * travel. See "Why the ratios are clamped" below.
+ * The honest reason is in the note this file used to carry, a few lines below
+ * where `screen` was cached:
+ *
+ *     "values produced by the scale functions below are usually captured
+ *      inside StyleSheet.create({...}), which runs ONCE when the module is
+ *      first imported. Those styles therefore do NOT recompute when the
+ *      window changes. That is fine for rotation-locked phone screens, which
+ *      is every screen here."
+ *
+ * Two things were wrong with that.
+ *
+ * It was not true that every screen is rotation-locked in practice. Android
+ * split-screen and freeform windows resize a running app, and any user can
+ * start them from the recents button. Unfolding a Galaxy Z Fold takes the
+ * window from 360pt to 1812pt without relaunching. iPad Split View and Slide
+ * Over do the same. On Android tablets and iPad the OS may ignore an app's
+ * orientation preference entirely. In all of those the app kept whatever
+ * dimensions it woke up with, which is the opposite of responsive — it is
+ * scaled once, at import, and then frozen.
+ *
+ * And more basic: scaling was the wrong operation. A comfortable gap between
+ * a label and its field is 8pt on a 360pt Android and 8pt on a 1194pt iPad.
+ * What differs between those devices is how MUCH fits beside it, not how big
+ * a gap should be. Multiplying turned a 16pt gutter into 13.6pt on a small
+ * phone — cramped — and 20pt on a large one — empty — and nobody had drawn
+ * either. Worse, it compounded: a 12pt padding inside a 16pt card inside a
+ * 20pt gutter all moved together, so the rhythm of a screen changed shape
+ * from device to device rather than just fitting differently.
+ *
+ * WHAT REPLACES IT
+ *
+ * `useResponsive()` in `./useResponsive`, which does the two things that
+ * genuinely depend on the window:
+ *
+ *   - breakpoints, so the dashboard grid goes from two columns to three and
+ *     a form stops stretching past a readable measure on a tablet;
+ *   - the side gutter, which is the one measurement that IS the window.
+ *
+ * It reads `useWindowDimensions()`, so a component re-renders and re-measures
+ * when the window changes. Spacing stays on a fixed 4pt grid, and layout
+ * flexes the way flexbox already flexes.
+ *
+ * WHY THESE FUNCTIONS STILL EXIST
+ *
+ * Deleting them would mean editing 1,502 call sites in one change, with no
+ * way to check the result on a device. Keeping them as identity functions
+ * fixes every one of those call sites at once — each now renders at the size
+ * the designer drew — and the file can be retired gradually as screens move
+ * to `useResponsive`.
+ *
+ * NEW CODE SHOULD NOT IMPORT FROM HERE. Use `space` and `radius` from
+ * `./tokens` for sizes and `useResponsive().type()` for text.
  */
 import type { ScaledSize } from 'react-native';
-import { Dimensions, PixelRatio } from 'react-native';
+import { Dimensions } from 'react-native';
 
-/** designSize from app.dart — do not change without checking every call site. */
+/**
+ * The canvas the designs were drawn on — `designSize: Size(383, 852)` in
+ * app.dart. Kept for reference; nothing divides by it any more.
+ */
 export const DESIGN_WIDTH = 383;
 export const DESIGN_HEIGHT = 852;
 
 /**
- * Why the ratios are clamped
- * --------------------------
- * The straight flutter_screenutil port multiplied by an unbounded ratio, which
- * misbehaved badly at the edges of the device range:
+ * The largest OS font-scale multiplier the layouts honour.
  *
- *   FONTS. `scaleFontMin` used min(widthRatio, heightRatio). The design height
- *   is 852 (iPhone 15), so on any SHORTER device the height ratio dominated and
- *   shrank every piece of text on the screen:
+ * Both platforms let a user enlarge text system-wide, and React Native
+ * applies that multiplier on top of whatever `fontSize` we set. Accessibility
+ * settings must be respected, but iOS accessibility sizes reach about 3.1x,
+ * which overflows a fixed-height row or button. Clamping keeps large-text
+ * users supported while the screen stays usable.
  *
- *       iPhone SE / 8   375x667   ->  0.78x   a 14px style rendered at 11.0px
- *       Android 360x640           ->  0.75x   a 14px style rendered at 10.5px
- *
- *   A body style at 10.5px on a budget Android — the device class this app is
- *   built for, used outdoors in sunlight — is not legible. Text wraps
- *   horizontally, so font size should follow WIDTH, not height. It now does,
- *   within a narrow band.
- *
- *   SPACING AND RADII. An unbounded ratio also distorts layout on tall, short
- *   and tablet-shaped screens. Each ratio is now bounded so a device at the
- *   extremes degrades gracefully instead of compounding.
- *
- * On the reference device (393x852) every ratio is ~1.0, so the design renders
- * exactly as drawn. Only devices away from the reference are corrected.
- */
-const FONT_RATIO_MIN = 0.92;
-const FONT_RATIO_MAX = 1.1;
-const WIDTH_RATIO_MIN = 0.85;
-const WIDTH_RATIO_MAX = 1.25;
-const HEIGHT_RATIO_MIN = 0.85;
-const HEIGHT_RATIO_MAX = 1.15;
-const RADIUS_RATIO_MIN = 0.85;
-const RADIUS_RATIO_MAX = 1.15;
-
-/**
- * The largest OS font-scale multiplier the layouts are allowed to honour.
- *
- * Both platforms let a user enlarge text system-wide, and React Native applies
- * that multiplier to every `<Text>` on top of whatever `fontSize` we compute.
- * Accessibility settings must be respected, but an unbounded multiplier (iOS
- * accessibility sizes reach ~3.1x) overflows fixed-height rows and buttons.
- * Clamping keeps large-text users supported while the screen stays usable.
- *
- * Applied globally in `src/app/_layout.tsx`; see `MAX_FONT_SCALE`.
+ * Applied globally in `src/app/_layout.tsx`.
  */
 export const MAX_FONT_SCALE = 1.3;
 
-let screen: ScaledSize = Dimensions.get('window');
-
 /**
- * Keeps the cached dimensions fresh on rotation / split-screen / fold.
- * Call `subscribeToDimensions()` once at app start.
+ * A size, in dp, unchanged.
  *
- * NOTE: values produced by the scale functions below are usually captured
- * inside `StyleSheet.create({...})`, which runs ONCE when the module is first
- * imported. Those styles therefore do NOT recompute when the window changes.
- * That is fine for rotation-locked phone screens, which is every screen here.
- * A screen that must adapt live (a foldable, split-screen, or a future tablet
- * layout) should read `useWindowDimensions()` from react-native and build its
- * styles inline.
+ * `PixelRatio.roundToNearestPixel` is gone with the multiplication: there is
+ * nothing to round. Passing an integer through it was a no-op, and passing a
+ * fraction through it quantised a half-pixel border to either 0 or 1 physical
+ * pixel depending on the device's density — which is how hairlines
+ * disappeared on some phones. `StyleSheet.hairlineWidth` is the right tool
+ * for those and is used directly now.
  */
-export function subscribeToDimensions(): () => void {
-  const sub = Dimensions.addEventListener('change', ({ window }: { window: ScaledSize }) => {
-    screen = window;
-  });
-  return () => sub.remove();
-}
+const asIs = (size: number): number => size;
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, value));
+/** `.w` — a horizontal size. */
+export const scaleWidth = asIs;
+/** `.h` — a vertical size. */
+export const scaleHeight = asIs;
+/** `.r` — a radius or padding. */
+export const scaleRadius = asIs;
+/** `.sp` — a font size. */
+export const scaleFont = asIs;
+/** `.spMin` — a font size. Was capped at the design size; nothing scales now. */
+export const scaleFontMin = asIs;
 
-const widthRatio = () => clamp(screen.width / DESIGN_WIDTH, WIDTH_RATIO_MIN, WIDTH_RATIO_MAX);
-const heightRatio = () => clamp(screen.height / DESIGN_HEIGHT, HEIGHT_RATIO_MIN, HEIGHT_RATIO_MAX);
-const radiusRatio = () =>
-  clamp(
-    Math.min(screen.width / DESIGN_WIDTH, screen.height / DESIGN_HEIGHT),
-    RADIUS_RATIO_MIN,
-    RADIUS_RATIO_MAX,
-  );
-
-/**
- * Font ratio follows WIDTH only — text wraps horizontally, so a short screen
- * is no reason to shrink it — bounded to a narrow band so type stays on the
- * design's scale across the whole device range.
- */
-const fontRatio = () => clamp(screen.width / DESIGN_WIDTH, FONT_RATIO_MIN, FONT_RATIO_MAX);
-
-/** `.w` — scales a width/horizontal value. */
-export const scaleWidth = (size: number): number =>
-  PixelRatio.roundToNearestPixel(size * widthRatio());
-
-/** `.h` — scales a height/vertical value. */
-export const scaleHeight = (size: number): number =>
-  PixelRatio.roundToNearestPixel(size * heightRatio());
-
-/** `.r` — scales radii/padding by the smaller ratio so shapes stay round. */
-export const scaleRadius = (size: number): number =>
-  PixelRatio.roundToNearestPixel(size * radiusRatio());
-
-/** `.sp` — scales a font size. */
-export const scaleFont = (size: number): number =>
-  PixelRatio.roundToNearestPixel(size * fontRatio());
-
-/**
- * `.spMin` — font scale that never exceeds the design size.
- *
- * `minTextAdapt: true` in Flutter means text never scales *up* past the design
- * size, so large screens keep readable (not ballooned) type. The Dart theme
- * used `.spMin` for every text style, so this is the common path.
- *
- * The cap at 1.0 is kept. What changed is the floor: it no longer follows the
- * height ratio down to 0.75x on a short screen.
- */
-export const scaleFontMin = (size: number): number =>
-  PixelRatio.roundToNearestPixel(size * Math.min(1, fontRatio()));
-
-/** Short aliases that read closer to the original Dart call sites. */
+/** Short aliases, matching the original Dart call sites. */
 export const w = scaleWidth;
 export const h = scaleHeight;
 export const r = scaleRadius;
 export const sp = scaleFont;
 export const spMin = scaleFontMin;
 
-/** context_extension.dart: `bool get isTablet => width >= 600` */
-export const isTablet = (): boolean => screen.width >= 600;
+/**
+ * The live window, for the few places that genuinely need a number outside a
+ * component and cannot use the hook.
+ *
+ * Read on every call rather than cached. The cache was the bug: it was
+ * populated at import and refreshed by a listener that most styles had
+ * already read past.
+ */
+export const screenWidth = (): number => Dimensions.get('window').width;
+export const screenHeight = (): number => Dimensions.get('window').height;
 
-/** context_extension.dart: `width` / `height` */
-export const screenWidth = (): number => screen.width;
-export const screenHeight = (): number => screen.height;
+/**
+ * Is this a tablet-shaped window?
+ *
+ * Prefer `useResponsive().isExpanded`, which re-renders when the window
+ * changes. This reads the window each call, so it is at least correct at the
+ * moment it is called — but a style built from it still will not update.
+ */
+export const isTablet = (): boolean => Dimensions.get('window').width >= 600;
 
-/** Test seam: lets the unit tests drive the scale functions deterministically. */
-export function __setScreenForTest(next: ScaledSize): void {
-  screen = next;
+/**
+ * Previously subscribed to dimension changes to refresh the cache above.
+ *
+ * There is no cache to refresh any more. Kept as a no-op because
+ * `src/app/_layout.tsx` calls it on mount and expects a cleanup function
+ * back; removing it is a separate change to the app's root.
+ */
+export function subscribeToDimensions(): () => void {
+  return () => {};
+}
+
+/**
+ * Was a test seam for driving the scale functions from a fake screen.
+ *
+ * Nothing scales, so there is nothing to drive. Kept so the existing tests
+ * compile; they now assert that sizes pass through unchanged.
+ */
+export function __setScreenForTest(_next: ScaledSize): void {
+  // no-op
 }

@@ -433,11 +433,21 @@ export function resolveFarm(farmer?: Farmer | null): FarmerFarm | null {
   // The fallbacks matter for an older response shape: `farms` is already
   // ordered primary-first, and `farmProfiles` is not, so the primary row is
   // looked for explicitly before settling for an arbitrary one.
+  // HARDENED — `farms[0]` and `farmProfiles[0]` indexed straight into
+  // fields this function does not own. The normaliser fills both, so they
+  // are arrays on every response it has seen; but a payload that reaches
+  // here another way — a cached record written by an older build, a
+  // hand-built object in a test or a preview — makes this `undefined[0]`
+  // and takes down the whole list with it, which is a steep price for a
+  // missing key. Reading through `Array.isArray` costs nothing.
+  const farms = Array.isArray(farmer.farms) ? farmer.farms : [];
+  const profiles = Array.isArray(farmer.farmProfiles) ? farmer.farmProfiles : [];
+
   return (
     farmer.farm ??
-    farmer.farms[0] ??
-    farmer.farmProfiles.find((p) => p.isPrimary) ??
-    farmer.farmProfiles[0] ??
+    farms[0] ??
+    profiles.find((p) => p.isPrimary) ??
+    profiles[0] ??
     null
   );
 }
@@ -451,8 +461,11 @@ export function resolveFarm(farmer?: Farmer | null): FarmerFarm | null {
  */
 export function resolveFarms(farmer?: Farmer | null): FarmerFarmProfile[] {
   if (!farmer) return [];
-  if (farmer.farms.length > 0) return farmer.farms;
-  return [...farmer.farmProfiles].sort((a, b) => {
+  // Same guard as resolveFarm: `.length` on an absent field throws.
+  const farms = Array.isArray(farmer.farms) ? farmer.farms : [];
+  const profiles = Array.isArray(farmer.farmProfiles) ? farmer.farmProfiles : [];
+  if (farms.length > 0) return farms;
+  return [...profiles].sort((a, b) => {
     if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
     return (a.createdAt ?? '') < (b.createdAt ?? '') ? -1 : 1;
   });

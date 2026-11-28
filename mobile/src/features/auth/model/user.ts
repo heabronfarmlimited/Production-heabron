@@ -58,6 +58,14 @@ export interface User {
   email: string;
   fullName: string;
   role: string;
+  /**
+   * The agent's public ID — HB-FA-NAS-0042.
+   *
+   * Allocated by the backend when an application is approved, and printed
+   * on every record this agent files. Nullable because memberships approved
+   * before public IDs existed have none until the backfill runs.
+   */
+  publicId?: string | null;
   partnerId?: string | null;
   status: UserStatus;
   mustChangePassword: boolean;
@@ -126,6 +134,9 @@ export function parseUser(raw: unknown): User {
     email: str(u.email),
     fullName: str(u.fullName),
     role: str(u.role),
+    // Both spellings: the login response sends camelCase, a profile row
+    // read straight from Postgres sends snake_case.
+    publicId: nullableStr(u.publicId) ?? nullableStr(u.public_id),
     partnerId: nullableStr(u.partnerId),
     status: str(u.status),
     mustChangePassword: bool(u.mustChangePassword),
@@ -169,6 +180,7 @@ export function serializeUser(u: User): Record<string, unknown> {
     email: u.email,
     fullName: u.fullName,
     role: u.role,
+    publicId: u.publicId ?? null,
     partnerId: u.partnerId ?? null,
     status: u.status,
     mustChangePassword: u.mustChangePassword,

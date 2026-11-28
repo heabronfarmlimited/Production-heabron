@@ -22,8 +22,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { textTheme } from '../../../core/theme/typography';
 import { formatNaira, titleCase } from '../../../core/utils/format';
 import { ActionSheet } from '../components/ActionSheet';
@@ -315,7 +317,7 @@ export function ProductionYieldDetailsScreen(
         subtitle="Choose an action to manage this record."
       >
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>✎</Text>}
+          icon={<Icon.Edit size={18} color={theme.actionPrimary} />}
           label="Edit Record"
           subtitle="Update this seasonal yield"
           onPress={() => {
@@ -327,7 +329,7 @@ export function ProductionYieldDetailsScreen(
         />
         {/* Re-enabled from the commented-out ListTile. */}
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>🗑</Text>}
+          icon={<Icon.Delete size={18} color={theme.bad} />}
           label="Delete Record"
           subtitle="Remove this production record"
           labelColor={colors.failure}

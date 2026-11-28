@@ -26,10 +26,12 @@ import { AppButton } from '../../../components/AppButton';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
+import { Icon } from '../../../components/Icon';
 import { SkeletonList } from '../../../components/Skeleton';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { SearchIcon } from '../../auth/components/FieldIcons';
 import { EmptyState, PersonOffIcon } from '../components/EmptyState';
@@ -93,7 +95,7 @@ export function FarmersScreen() {
               hitSlop={8}
               onPress={() => router.push(routes.notifications)}
             >
-              <Text style={styles.actionGlyph}>🔔</Text>
+              <Icon.Bell size={20} color={theme.text} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -101,7 +103,7 @@ export function FarmersScreen() {
               hitSlop={8}
               onPress={() => router.push(routes.profile)}
             >
-              <Text style={styles.actionGlyph}>👤</Text>
+              <Icon.Agent size={20} color={theme.text} />
             </Pressable>
           </View>
         </View>
@@ -127,7 +129,7 @@ export function FarmersScreen() {
             style={styles.filterButton}
             testID="farmers-filter"
           >
-            <Text style={styles.filterGlyph}>⚙</Text>
+            <Icon.Filter size={18} color={theme.text} />
           </Pressable>
         </View>
 

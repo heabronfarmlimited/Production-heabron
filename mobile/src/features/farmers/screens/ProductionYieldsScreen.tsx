@@ -20,9 +20,11 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { AppButton } from '../../../components/AppButton';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
+import { Icon } from '../../../components/Icon';
 import { SkeletonList } from '../../../components/Skeleton';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { EmptyState } from '../components/EmptyState';
 import { useFarmerProductions } from '../hooks/useProductions';
@@ -119,9 +121,7 @@ function ProductionYieldCard({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.iconCircle}>
-        <Text accessible={false} style={styles.icon}>
-          🌾
-        </Text>
+        <Icon.Production size={20} color={theme.actionPrimary} />
       </View>
 
       <View style={styles.cardText}>

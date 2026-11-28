@@ -97,7 +97,7 @@ export function CropTypeSelector({
             >
               <Text style={styles.selectedChipText}>{labelFor(options, crop)}</Text>
               <Text accessible={false} style={styles.remove}>
-                {' ✕'}
+                
               </Text>
             </Pressable>
           ))}

@@ -24,9 +24,11 @@ import {
   View
 } from 'react-native';
 
+import { Icon } from '../components/Icon';
 import type { Option } from '../core/api/domainConstants';
 import { colors } from '../core/theme/colors';
 import { r, screenHeight, spMin } from '../core/theme/responsive';
+import { theme } from '../core/theme/tokens';
 import { fontWeights, textTheme } from '../core/theme/typography';
 
 /** Dart border colour for the dropdown. */
@@ -166,7 +168,7 @@ export function AppDropdown<T extends string = string>({
                   >
                     {item.label}
                   </Text>
-                  {isSelected ? <Text style={styles.check}>✓</Text> : null}
+                  {isSelected ? <Icon.Check size={16} color={theme.good} /> : null}
                 </Pressable>
               );
             }}

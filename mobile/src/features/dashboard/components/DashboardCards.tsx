@@ -1,36 +1,38 @@
 /**
- * Dashboard widgets — ported from
- * modules/dashboard/presentation/view/widgets/
- *   dashboard_summary_card.dart, dashboard_action_card.dart,
- *   dashboard_activity_item.dart, dashboard_header.dart
+ * The dashboard's two tile types.
+ *
+ * WHAT CHANGED
+ *
+ * `ActionCard` took its icon as a `ReactNode` and every call site passed a
+ * `<Text>` holding an emoji — 🏢, 🧑‍🌾, 🌾, 🚚, 📤, 🔄. Six quick actions,
+ * six emoji, each drawn by a different OEM's font, which is why the home
+ * screen of this app looked different on a Samsung and a Tecno. The prop is
+ * now an icon component, so a caller cannot pass an emoji by accident.
+ *
+ * `StatTile` had three tones — neutral, attention, problem — rendered as
+ * three background washes. A row of three washed tiles is loud and says
+ * nothing: a tile showing 0 failures was washed the same as one showing 12
+ * until the count crossed zero, so the colour read as decoration. Here the
+ * NUMBER carries the tone and the tile stays white, which leaves the colour
+ * meaning something on the one tile that has a problem.
  */
-import type { ReactNode } from 'react';
+import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import type { IconProps } from '../../../components/Icon';
+import { Metric } from '../../../components/ui/Status';
+import { palette, radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
+
+export type TileTone = 'neutral' | 'attention' | 'problem';
 
 /**
- * `DashboardSummaryCard` — solid primary card, radius 8, minHeight 109h,
- * white 12sp title over a white 24sp w600 count.
- */
-export function SummaryCard({ title, count }: { title: string; count: string }) {
-  return (
-    <View style={styles.summary}>
-      <Text style={styles.summaryTitle}>{title}</Text>
-      <Text style={styles.summaryCount}>{count}</Text>
-    </View>
-  );
-}
-
-/**
- * A compact home tile (v2): a number, a label, and — when something needs
- * doing — a tappable tone that says so.
+ * A count, with what it counts under it.
  *
- * `tone` is deliberately not derived from the value inside the component: a
- * count of 3 is good news for farmers registered and bad news for records
- * that failed to sync, and only the caller knows which.
+ * Tapping goes to the list the number came from — a count an agent cannot
+ * open is trivia, and "3 failed to sync" is the one number on this screen
+ * they need to act on.
  */
 export function StatTile({
   label,
@@ -43,48 +45,34 @@ export function StatTile({
   label: string;
   value: string;
   caption?: string;
-  tone?: 'neutral' | 'attention' | 'problem';
+  tone?: TileTone;
   onPress?: () => void;
   testID?: string;
 }) {
-  const toneStyle =
-    tone === 'problem'
-      ? styles.tileProblem
-      : tone === 'attention'
-        ? styles.tileAttention
-        : null;
-  const valueStyle =
-    tone === 'problem'
-      ? styles.tileValueProblem
-      : tone === 'attention'
-        ? styles.tileValueAttention
-        : null;
+  const metricTone = tone === 'problem' ? 'bad' : tone === 'attention' ? 'wait' : 'default';
 
-  const body = (
-    <View style={[styles.tile, toneStyle]}>
-      <Text style={[styles.tileValue, valueStyle]} numberOfLines={1}>
-        {value}
-      </Text>
-      <Text style={styles.tileLabel} numberOfLines={2}>
-        {label}
-      </Text>
-      {caption ? (
-        <Text style={styles.tileCaption} numberOfLines={2}>
-          {caption}
-        </Text>
-      ) : null}
-    </View>
-  );
+  /*
+   * No chevron.
+   *
+   * It was drawn top-right and cost about 20pt of a tile that is already
+   * half a 360pt screen, which clipped the caption — "Held until you have
+   * signal" came out as "Held until you have signa". A chevron on a tile is
+   * decoration anyway: the pressed state says it is tappable, and the
+   * accessibility label says so to a screen reader.
+   */
+  const body = <Metric value={value} label={label} caption={caption} tone={metricTone} />;
 
-  if (!onPress) return body;
+  if (!onPress) {
+    return <View style={[styles.tile, styles.tileFlex]} testID={testID}>{body}</View>;
+  }
 
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
-      onPress={onPress}
-      style={styles.tileWrap}
       testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}${caption ? `. ${caption}` : ''}`}
+      style={({ pressed }) => [styles.tile, styles.tileFlex, pressed && styles.pressed]}
     >
       {body}
     </Pressable>
@@ -92,241 +80,78 @@ export function StatTile({
 }
 
 /**
- * `DashboardActionCard` — tinted `primary @8 %`, radius 8, border
- * `primary @35 %`, with a 34r icon chip. `isDisabled` greys it out.
+ * One of the things an agent can start from here.
+ *
+ * Icon left, label right, on one line — not a centred icon above centred
+ * text. A two-line centred card forces the eye to stop at each one; a left
+ * column of icons lets it run down the list, which is how someone looking
+ * for "Log delivery" actually reads six options.
  */
 export function ActionCard({
-  icon,
+  icon: IconCmp,
   title,
   onPress,
-  isDisabled = false,
+  testID,
 }: {
-  icon: ReactNode;
+  icon: ComponentType<IconProps>;
   title: string;
-  onPress?: () => void;
-  isDisabled?: boolean;
+  onPress: () => void;
+  testID?: string;
 }) {
-  const disabled = isDisabled || !onPress;
+  const { type } = useResponsive();
 
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+      testID={testID}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.action,
-        disabled && styles.actionDisabled,
-        pressed && !disabled && styles.actionPressed,
-      ]}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
     >
-      <View style={[styles.actionChip, disabled && styles.actionChipDisabled]}>
-        {icon}
+      <View style={styles.actionMark}>
+        <IconCmp size={20} color={theme.actionPrimary} />
       </View>
-      <Text style={[styles.actionTitle, disabled && styles.actionTitleDisabled]}>
+      <Text numberOfLines={2} style={[type('label'), styles.actionTitle]}>
         {title}
       </Text>
     </Pressable>
   );
 }
 
-/**
- * `DashboardActivityItem` — 36r leading circle, 12sp title, 10sp subtitle,
- * 10sp right-aligned time, trailing divider.
- *
- * NOTE — the Dart leading circle was empty (a `secondary100` disc with no
- * icon or initial). An initial derived from the action is rendered instead, so
- * the row reads as deliberate rather than unfinished.
- */
-export function ActivityItem({
-  title,
-  subtitle,
-  time,
-  isLast = false,
-}: {
-  title: string;
-  subtitle: string;
-  time: string;
-  isLast?: boolean;
-}) {
-  const initial = title.trim().charAt(0).toUpperCase() || '•';
-
-  return (
-    <View>
-      <View style={styles.activityRow}>
-        <View style={styles.activityAvatar}>
-          <Text style={styles.activityInitial}>{initial}</Text>
-        </View>
-
-        <View style={styles.activityText}>
-          <Text style={styles.activityTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={styles.activitySubtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
-
-        <Text style={styles.activityTime} numberOfLines={2}>
-          {time}
-        </Text>
-      </View>
-
-      {!isLast ? <View style={styles.divider} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  tileWrap: {
-    flex: 1,
-  },
   tile: {
-    flex: 1,
-    minHeight: h(78),
-    borderRadius: r(8),
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    paddingVertical: h(10),
-    paddingHorizontal: r(12),
+    borderColor: theme.border,
+    borderRadius: radius.md,
+    padding: space.md,
+    minHeight: 92,
     justifyContent: 'center',
   },
-  tileAttention: {
-    borderColor: 'rgba(255, 152, 0, 0.45)',
-    backgroundColor: 'rgba(255, 152, 0, 0.07)',
-  },
-  tileProblem: {
-    borderColor: 'rgba(244, 67, 54, 0.45)',
-    backgroundColor: 'rgba(244, 67, 54, 0.07)',
-  },
-  tileValue: {
-    ...textTheme.titleMedium,
-    fontSize: spMin(22),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-    color: colors.black,
-  },
-  tileValueAttention: {
-    color: colors.secondaryDeep,
-  },
-  tileValueProblem: {
-    color: colors.red,
-  },
-  tileLabel: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(11),
-    color: colors.secondaryTextColor,
-    lineHeight: spMin(15),
-  },
-  tileCaption: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(10),
-    color: colors.primary,
-    marginTop: h(2),
-  },
-  summary: {
-    flex: 1,
-    minHeight: h(109),
-    borderRadius: r(8),
-    backgroundColor: colors.primary,
-    padding: r(12),
-    justifyContent: 'space-between',
-  },
-  summaryTitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    color: colors.white,
-  },
-  summaryCount: {
-    ...textTheme.headlineSmall,
-    fontSize: spMin(24),
-    color: colors.white,
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
+  tileFlex: { flex: 1 },
+
   action: {
     flex: 1,
-    borderRadius: r(8),
-    borderWidth: 1,
-    // Dart: primary @ 0.35 border over primary @ 0.08 fill
-    borderColor: 'rgba(46, 139, 87, 0.35)',
-    backgroundColor: 'rgba(46, 139, 87, 0.08)',
-    padding: r(12),
-    gap: r(10),
-  },
-  actionDisabled: {
-    borderColor: colors.secondary200,
-    backgroundColor: colors.secondary100,
-  },
-  actionPressed: {
-    opacity: 0.75,
-  },
-  actionChip: {
-    width: r(34),
-    height: r(34),
-    borderRadius: r(34),
-    backgroundColor: 'rgba(46, 139, 87, 0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionChipDisabled: {
-    backgroundColor: colors.secondary200,
-  },
-  actionTitle: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(13),
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  actionTitleDisabled: {
-    color: colors.grey,
-  },
-  activityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: r(10),
-    gap: r(12),
+    gap: space.sm,
+    backgroundColor: theme.surface,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: radius.md,
+    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    minHeight: 64,
   },
-  activityAvatar: {
-    width: r(36),
-    height: r(36),
-    borderRadius: r(36),
-    backgroundColor: colors.secondary100,
+  actionMark: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    backgroundColor: palette.forest50,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  activityInitial: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(13),
-    color: colors.greyDeep,
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
-  activityText: {
-    flex: 1,
-  },
-  activityTitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  activitySubtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(10),
-    color: colors.grey,
-  },
-  activityTime: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(10),
-    color: colors.grey,
-    textAlign: 'right',
-    maxWidth: r(96),
-  },
-  divider: {
-    height: 1,
-    // Dart: Divider(color: grey @ 0.2)
-    backgroundColor: 'rgba(107, 114, 128, 0.2)',
-  },
+  actionTitle: { flex: 1, color: theme.text, fontFamily: fontWeights.semiBold },
+
+  pressed: { backgroundColor: palette.surfaceSunken },
 });

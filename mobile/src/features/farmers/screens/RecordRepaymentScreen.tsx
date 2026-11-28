@@ -36,6 +36,7 @@ import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
 import { DateField } from '../../../components/DateField';
+import { Icon } from '../../../components/Icon';
 import {
   CONTEXT_FLAG_HELP,
   CONTEXT_FLAGS,
@@ -47,6 +48,7 @@ import {
 import { useImageField } from '../../../core/hooks/useMediaPicker';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { formatNaira } from '../../../core/utils/format';
 import { showError } from '../../../core/utils/toast';
@@ -213,9 +215,7 @@ export function RecordRepaymentScreen(props: RecordRepaymentScreenProps = {}) {
         </View>
       ) : requestOptions.length === 0 ? (
         <View style={styles.warnBox}>
-          <Text accessible={false} style={styles.warnIcon}>
-            ⚠
-          </Text>
+          <Icon.Warning size={18} color={theme.wait} />
           <View style={{ width: r(12) }} />
           <Text style={styles.warnText}>
             {allRequests.length === 0

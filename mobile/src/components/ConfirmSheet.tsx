@@ -16,10 +16,12 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../core/theme/colors';
 import { r, spMin } from '../core/theme/responsive';
+import { theme } from '../core/theme/tokens';
 import { fontWeights, textTheme } from '../core/theme/typography';
 
 import { AppButton } from './AppButton';
 import { AppTextField } from './AppTextField';
+import { Icon } from './Icon';
 
 export interface ConfirmSheetProps {
   visible: boolean;
@@ -92,7 +94,7 @@ export function ConfirmSheet({
             <AppTextField
               title={confirmationPrompt}
               hintText={confirmationPlaceholder}
-              prefix={<Text style={styles.fieldGlyph}>👤</Text>}
+              prefix={<Icon.Agent size={18} color={theme.textFaint} />}
               autoCapitalize="words"
               value={typed}
               onChangeText={setTyped}
@@ -177,9 +179,6 @@ const styles = StyleSheet.create({
   },
   field: {
     marginTop: r(20),
-  },
-  fieldGlyph: {
-    fontSize: spMin(16),
   },
   actions: {
     flexDirection: 'row',

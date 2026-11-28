@@ -17,8 +17,10 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppLoading } from '../../../components/AppLoading';
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 
 export interface LogoUploadCardProps {
@@ -52,7 +54,7 @@ export function LogoUploadCard({
             {uploading ? (
               <AppLoading color={colors.primary} />
             ) : (
-              <Text style={styles.uploadGlyph}>☁</Text>
+              <Icon.Upload size={18} color={theme.textMuted} />
             )}
           </View>
 
@@ -62,7 +64,7 @@ export function LogoUploadCard({
 
           <View style={{ height: h(8) }} />
 
-          <Text style={styles.arrow}>↓</Text>
+          <Icon.Upload size={18} color={theme.textMuted} />
         </View>
       )}
 

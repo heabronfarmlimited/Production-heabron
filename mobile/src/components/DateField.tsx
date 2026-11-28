@@ -18,7 +18,10 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../core/theme/colors';
 import { r, spMin } from '../core/theme/responsive';
+import { theme } from '../core/theme/tokens';
 import { fontWeights, textTheme } from '../core/theme/typography';
+
+import { Icon } from './Icon';
 
 export interface DateFieldProps {
   title?: string;
@@ -108,10 +111,10 @@ export function DateField({
             onPress={() => onChange('')}
             style={styles.clear}
           >
-            <Text style={styles.clearText}>✕</Text>
+            <Icon.Close size={16} color={theme.textMuted} />
           </Pressable>
         ) : (
-          (suffix ?? <Text style={styles.calendar}>📅</Text>)
+          (suffix ?? <Icon.Date size={18} color={theme.textMuted} />)
         )}
       </Pressable>
 
@@ -190,15 +193,8 @@ const styles = StyleSheet.create({
   placeholder: {
     color: colors.grey,
   },
-  calendar: {
-    fontSize: spMin(15),
-  },
   clear: {
     padding: r(2),
-  },
-  clearText: {
-    color: colors.grey,
-    fontSize: spMin(14),
   },
   error: {
     ...textTheme.bodySmall,

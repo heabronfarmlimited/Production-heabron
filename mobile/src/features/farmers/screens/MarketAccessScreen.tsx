@@ -23,10 +23,12 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
+import { Icon } from '../../../components/Icon';
 import { SkeletonList } from '../../../components/Skeleton';
 import { labelFor, PRICE_CONTEXTS } from '../../../core/api/domainConstants';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { formatNaira } from '../../../core/utils/format';
 import { EmptyState } from '../components/EmptyState';
@@ -145,9 +147,7 @@ function MarketAccessCard({
       <View style={styles.metaRow}>
         {record.seasonYear != null ? (
           <View style={styles.metaItem}>
-            <Text accessible={false} style={styles.metaGlyph}>
-              📅
-            </Text>
+            <Icon.Date size={18} color={theme.textMuted} />
             <Text style={styles.metaText}>{record.seasonYear}</Text>
           </View>
         ) : null}
@@ -155,7 +155,7 @@ function MarketAccessCard({
         {record.pricePerTon != null ? (
           <View style={styles.metaItem}>
             <Text accessible={false} style={styles.metaGlyph}>
-              💰
+              
             </Text>
             <Text style={styles.metaText}>
               {`${formatNaira(record.pricePerTon, { decimals: false })}/ton`}
@@ -198,7 +198,7 @@ function MarketAccessCard({
           hitSlop={8}
           onPress={onEdit}
         >
-          <Text style={styles.editGlyph}>✎</Text>
+          <Icon.Edit size={18} color={theme.actionPrimary} />
         </Pressable>
 
         <View style={{ width: r(16) }} />
@@ -209,7 +209,7 @@ function MarketAccessCard({
           hitSlop={8}
           onPress={onDelete}
         >
-          <Text style={styles.deleteGlyph}>🗑</Text>
+          <Icon.Delete size={18} color={theme.bad} />
         </Pressable>
       </View>
     </View>

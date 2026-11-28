@@ -30,8 +30,10 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { resolveCoopScoreColor, titleCase } from '../../../core/utils/format';
 import { showError } from '../../../core/utils/toast';
@@ -168,9 +170,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
                 accessible={false}
               />
             ) : (
-              <Text accessible={false} style={styles.avatarGlyph}>
-                👤
-              </Text>
+              <Icon.Agent size={20} color={theme.text} />
             )}
           </View>
 
@@ -412,7 +412,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           agent opens this sheet to do. Reading and exporting come after.
         */}
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>＋</Text>}
+          icon={<Icon.Add size={20} color={theme.actionPrimary} />}
           label="Update Record"
           subtitle="Yield, delivery, repayment, market access or a note"
           onPress={() => {
@@ -422,7 +422,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           testID="farmer-update-record"
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>🗺</Text>}
+          icon={<Icon.Location size={20} color={theme.actionPrimary} />}
           label={farmCount > 1 ? `Farms (${farmCount})` : 'Farms'}
           subtitle="Add another farm, or map one's boundary"
           onPress={() => {
@@ -432,7 +432,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           testID="farmer-farms"
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>↗</Text>}
+          icon={<Icon.Share size={20} color={theme.actionPrimary} />}
           label="Export Data"
           subtitle="Download or share farmer records"
           onPress={() => {
@@ -441,7 +441,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           }}
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>🌾</Text>}
+          icon={<Icon.Production size={20} color={theme.actionPrimary} />}
           label="Production Yields"
           subtitle="View seasonal yields"
           onPress={() => {
@@ -450,7 +450,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           }}
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>🏪</Text>}
+          icon={<Icon.Delivery size={20} color={theme.actionPrimary} />}
           label="Market Access"
           subtitle="View offtake history"
           onPress={() => {
@@ -459,7 +459,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           }}
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>📝</Text>}
+          icon={<Icon.Document size={20} color={theme.actionPrimary} />}
           label="Field Notes"
           subtitle="View timeline & observations"
           onPress={() => {
@@ -469,7 +469,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
         />
         {/* NEW — the boundary-capture screen. */}
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>📐</Text>}
+          icon={<Icon.Land size={20} color={theme.actionPrimary} />}
           label="Capture Farm Boundary"
           subtitle="Walk the farm to measure its size"
           onPress={() => {
@@ -478,7 +478,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
           }}
         />
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>✎</Text>}
+          icon={<Icon.Edit size={20} color={theme.actionPrimary} />}
           label="Edit Farmer Profile"
           subtitle="Update farmer details"
           onPress={() => {
@@ -488,7 +488,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
         />
         {/* Re-enabled from ~86 commented-out lines. */}
         <OptionsRow
-          icon={<Text style={styles.rowGlyph}>🗑</Text>}
+          icon={<Icon.Delete size={20} color={theme.bad} />}
           label="Delete Farmer"
           subtitle="Remove this farmer permanently"
           labelColor={colors.failure}
@@ -637,8 +637,5 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.primary,
     textDecorationLine: 'underline',
-  },
-  rowGlyph: {
-    fontSize: spMin(16),
   },
 });

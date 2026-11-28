@@ -24,9 +24,11 @@
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '../../../components/Icon';
 import { CROPS, labelFor } from '../../../core/api/domainConstants';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 
 export interface CropTypeSelectorProps {
@@ -88,7 +90,7 @@ export function CropTypeSelector({
               <Text style={[styles.chipText, styles.chipTextSelected]}>
                 {labelFor(CROPS, crop)}
               </Text>
-              <Text style={styles.close}>✕</Text>
+              <Icon.Close size={16} color={theme.textMuted} />
             </Pressable>
           ))}
         </View>

@@ -19,9 +19,11 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
 import { useBoundaryCapture } from '../../../core/hooks/useLocation';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { FarmMapView } from '../components/FarmMapView';
 import { useMapFarm } from '../hooks/useFarmerMutations';
@@ -179,7 +181,7 @@ export function FarmBoundaryScreen({ farmerId: farmerIdProp }: FarmBoundaryScree
           </>
         ) : (
           <View style={styles.empty}>
-            <Text style={styles.emptyGlyph}>📍</Text>
+            <Icon.Location size={22} color={theme.textFaint} />
             <Text style={styles.emptyText}>
               Stand at a corner of the farm and drop your first point
             </Text>

@@ -25,12 +25,14 @@ import { AppDropdown } from '../../../components/AppDropdown';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
 import { AppBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
 import { StateLgaDropdown } from '../../../components/StateLgaDropdown';
 import { CROPS } from '../../../core/api/domainConstants';
 import { useLocation } from '../../../core/hooks/useLocation';
 import { useImageField } from '../../../core/hooks/useMediaPicker';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { applyServerFieldErrors } from '../../../core/utils/serverFieldErrors';
 import { CropTypeSelector } from '../components/CropTypeSelector';
@@ -321,7 +323,7 @@ export function CooperativeFormScreen({
         style={styles.locationButton}
         hitSlop={6}
       >
-        <Text style={styles.locationGlyph}>📍</Text>
+        <Icon.Location size={22} color={theme.textFaint} />
         <Text style={styles.locationLabel}>
           {locating ? 'Getting your location…' : 'Get My Location'}
         </Text>

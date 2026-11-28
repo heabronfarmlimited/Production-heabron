@@ -19,9 +19,11 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { AppButton } from '../../../components/AppButton';
 import { AppTextField } from '../../../components/AppTextField';
 import { BaseAppBar } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
 import { useLocation } from '../../../core/hooks/useLocation';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights } from '../../../core/theme/typography';
 import { showApiError } from '../../../core/utils/toast';
 import * as consentApi from '../api/consentApi';
@@ -228,7 +230,7 @@ export function ConsentFlowScreen({
                 accessibilityRole="button"
                 accessibilityLabel="No"
               >
-                <Text style={styles.choiceIcon}>✕</Text>
+                <Icon.Close size={16} color={theme.textMuted} />
                 <Text style={styles.choiceText}>No</Text>
               </TouchableOpacity>
 
@@ -238,7 +240,7 @@ export function ConsentFlowScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Yes"
               >
-                <Text style={[styles.choiceIcon, styles.choiceIconYes]}>✓</Text>
+                <Icon.Check size={16} color={theme.good} />
                 <Text style={[styles.choiceText, styles.choiceTextYes]}>Yes</Text>
               </TouchableOpacity>
             </View>

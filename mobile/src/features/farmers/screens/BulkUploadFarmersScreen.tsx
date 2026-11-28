@@ -26,9 +26,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
+import { Icon } from '../../../components/Icon';
 import { pickCsv, type PickedAsset } from '../../../core/hooks/useMediaPicker';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { showApiError, showError } from '../../../core/utils/toast';
 import { useBulkImportFarmers, useDownloadTemplate } from '../hooks/useBulkImport';
@@ -95,9 +97,7 @@ export function BulkUploadFarmersScreen() {
       <View style={styles.templateCard}>
         <View style={styles.templateHeader}>
           <View style={styles.templateIcon}>
-            <Text accessible={false} style={styles.templateGlyph}>
-              📄
-            </Text>
+            <Icon.Document size={22} color={theme.textFaint} />
           </View>
 
           <View style={styles.templateText}>
@@ -143,9 +143,7 @@ export function BulkUploadFarmersScreen() {
           style={styles.dropzone}
           testID="bulk-pick-file"
         >
-          <Text accessible={false} style={styles.dropzoneGlyph}>
-            ☁
-          </Text>
+          <Icon.Upload size={18} color={theme.textMuted} />
           <View style={{ height: h(16) }} />
           <Text style={styles.dropzoneTitle}>Tap to select CSV file</Text>
           <View style={{ height: h(8) }} />
@@ -154,9 +152,7 @@ export function BulkUploadFarmersScreen() {
       ) : (
         <View style={styles.fileCard}>
           <View style={styles.fileIcon}>
-            <Text accessible={false} style={styles.fileGlyph}>
-              📎
-            </Text>
+            <Icon.Document size={18} color={theme.textFaint} />
           </View>
 
           <View style={styles.fileText}>
@@ -179,7 +175,7 @@ export function BulkUploadFarmersScreen() {
             }}
             testID="bulk-clear-file"
           >
-            <Text style={styles.removeGlyph}>✕</Text>
+            <Icon.Close size={16} color={theme.textMuted} />
           </Pressable>
         </View>
       )}

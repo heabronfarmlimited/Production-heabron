@@ -38,9 +38,11 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { AppButton } from '../../../components/AppButton';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
+import { Icon } from '../../../components/Icon';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { resolveCoopTierColor, titleCase } from '../../../core/utils/format';
 import { useAuthStore } from '../../auth/model/authStore';
@@ -358,7 +360,7 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
         subtitle="Choose an action to manage this cooperative."
       >
         <OptionsRow
-          icon={<Text style={styles.rowIcon}>↗</Text>}
+          icon={<Icon.Share size={20} color={theme.actionPrimary} />}
           label="Export Data"
           subtitle="Download or share cooperative records"
           disabled={exporting || !cooperative}
@@ -386,7 +388,7 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
         />
 
         <OptionsRow
-          icon={<Text style={styles.rowIcon}>🕘</Text>}
+          icon={<Icon.Activity size={20} color={theme.actionPrimary} />}
           label="Financing History"
           subtitle="View all financing activities and status"
           onPress={() => {
@@ -396,7 +398,7 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
         />
 
         <OptionsRow
-          icon={<Text style={styles.rowIcon}>✎</Text>}
+          icon={<Icon.Edit size={18} color={theme.actionPrimary} />}
           label="Edit Cooperative"
           subtitle="Update cooperative details"
           onPress={() => {
@@ -407,7 +409,7 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
         />
 
         <OptionsRow
-          icon={<Text style={[styles.rowIcon, styles.deleteIcon]}>🗑</Text>}
+          icon={<Icon.Delete size={18} color={theme.bad} />}
           label="Delete Cooperative"
           subtitle="Remove this cooperative permanently"
           labelColor={colors.failure}

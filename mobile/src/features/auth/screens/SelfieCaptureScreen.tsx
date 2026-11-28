@@ -16,9 +16,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../../components/AppButton';
 import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
 import { pickImage, takePhoto } from '../../../core/hooks/useMediaPicker';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { useRegistrationStore } from '../model/registrationStore';
 
@@ -68,7 +70,7 @@ export function SelfieCaptureScreen() {
             ) : (
               <View style={styles.placeholder}>
                 <View style={styles.personChip}>
-                  <Text style={styles.personGlyph}>👤</Text>
+                  <Icon.Agent size={20} color={theme.text} />
                 </View>
                 <View style={{ height: h(16) }} />
                 <Text style={styles.placeholderText}>
@@ -94,7 +96,7 @@ export function SelfieCaptureScreen() {
             style={styles.iconButton}
             onPress={handleCamera}
           >
-            <Text style={styles.iconGlyph}>📷</Text>
+            <Icon.Camera size={20} color={theme.textMuted} />
           </Pressable>
 
           <Pressable
@@ -103,7 +105,7 @@ export function SelfieCaptureScreen() {
             style={styles.iconButton}
             onPress={handleGallery}
           >
-            <Text style={styles.iconGlyph}>🖼</Text>
+            <Icon.Photo size={22} color={theme.textFaint} />
           </Pressable>
         </View>
 

@@ -1,157 +1,149 @@
 /**
- * Dashboard greeting row — ported from
- * modules/dashboard/presentation/view/widgets/dashboard_header.dart
+ * The band at the top of the home screen.
  *
- * Dart: 'Hello, {fullName.split(" ")[0]}' (20sp w600), subtitle
- * 'Here’s your overview' (12sp grey), and two icon buttons on the right —
- * a notifications bell with a `Badge`, and a person icon to the profile.
+ * WHAT CHANGED
  *
- * FIXED — two things:
- *  1. The Dart header did `user.fullName.split(" ")[0]` on a possibly-null
- *     user, which throws on an empty name. Guarded here.
- *  2. The `Badge` was rendered with no `label`, so the unread count never
- *     showed. It now reads the real count from the notifications module.
+ * The bell was 🔔 and the profile button was 👤 — two emoji, in two OEM
+ * styles, carrying an unread badge. Connectivity was a 6pt coloured dot
+ * beside the words "Online" / "Offline", which is the hardest thing on the
+ * screen to see and the most important: an agent about to spend ten minutes
+ * on a farmer needs to know, before they start, whether the record will
+ * reach the server or sit on the phone.
+ *
+ * So the status is now a labelled badge carrying its own icon and the
+ * pending count, and it is the second thing on the screen after the name.
+ * `SyncBadge` draws it, which means the home screen and the sync queue say
+ * the same thing in the same words.
+ *
+ * FIXED, and kept from the previous version:
+ *  1. `user.fullName.split(" ")[0]` on a possibly-null user threw on an
+ *     empty name.
+ *  2. The unread `Badge` rendered with no label, so the count never showed.
  */
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '../../../components/Icon';
+import { SyncBadge } from '../../../components/ui/Status';
 import { routes } from '../../../core/navigation/routes';
-import { colors } from '../../../core/theme/colors';
-import { r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { HIT, palette, radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { useUser } from '../../auth/model/authStore';
-import { useNetworkStatus } from '../../farmers/hooks/useOfflineFarmerQueue';
+import {
+  useNetworkStatus,
+  useOfflineFarmerQueue,
+} from '../../farmers/hooks/useOfflineFarmerQueue';
 import { useUnreadCount } from '../../notifications/hooks/useUnreadCount';
 
 export function DashboardHeader() {
   const router = useRouter();
   const user = useUser();
+  const { type } = useResponsive();
   const { count: unread } = useUnreadCount();
   const { isConnected } = useNetworkStatus();
+  const { waiting, failed } = useOfflineFarmerQueue();
 
   // Guarded: an empty or missing name must not throw.
   const firstName = (user?.fullName ?? '').trim().split(/\s+/)[0] ?? '';
 
+  const syncState = failed.length > 0 ? 'failed' : !isConnected ? 'offline' : 'online';
+  const pending = failed.length > 0 ? failed.length : waiting.length;
+
   return (
-    <View style={styles.row}>
-      <View style={styles.text}>
-        <Text style={styles.greeting} numberOfLines={1}>
-          {firstName ? `Hello, ${firstName}` : 'Hello'}
-        </Text>
-        {/*
-          v2: connectivity belongs in the header, not on a banner that only
-          appears when something has already gone wrong. An agent in the
-          field needs to know BEFORE they spend ten minutes on a farmer
-          whether the record will reach the server or be queued.
-        */}
-        <View style={styles.statusRow}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: isConnected ? colors.success : colors.warning },
-            ]}
-          />
-          <Text style={styles.subtitle}>
-            {isConnected ? 'Online' : 'Offline — records will be queued'}
+    <View style={styles.wrap}>
+      <View style={styles.row}>
+        <View style={styles.text}>
+          <Text style={[type('title'), styles.greeting]} numberOfLines={1}>
+            {firstName ? `Hello, ${firstName}` : 'Hello'}
           </Text>
+          {/* The agent's own ID, because every record they file carries it
+              and support will ask for it before anything else. */}
+          {user?.publicId ? (
+            <Text style={[type('caption'), styles.publicId]} numberOfLines={1}>
+              {user.publicId}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+            onPress={() => router.push(routes.notifications)}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          >
+            <Icon.Bell size={22} color={theme.text} />
+            {unread > 0 ? (
+              <View style={styles.badge}>
+                <Text allowFontScaling={false} style={styles.badgeText}>
+                  {unread > 99 ? '99+' : String(unread)}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Your profile"
+            onPress={() => router.push(routes.profile)}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          >
+            <Icon.Agent size={22} color={theme.text} />
+          </Pressable>
         </View>
       </View>
 
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
-          }
-          onPress={() => router.push(routes.notifications)}
-          hitSlop={8}
-          style={styles.iconButton}
-        >
-          <Text style={styles.glyph}>🔔</Text>
-          {unread > 0 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {unread > 99 ? '99+' : String(unread)}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Profile"
-          onPress={() => router.push(routes.profile)}
-          hitSlop={8}
-          style={styles.iconButton}
-        >
-          <Text style={styles.glyph}>👤</Text>
-        </Pressable>
-      </View>
+      <SyncBadge
+        state={syncState}
+        pending={pending}
+        onPress={() => router.push(routes.syncQueue)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  wrap: { gap: space.md, paddingTop: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  text: { flex: 1, minWidth: 0 },
+  greeting: { fontFamily: fontWeights.bold, color: theme.text },
+  publicId: {
+    color: theme.textMuted,
+    marginTop: space.xxs,
+    fontVariant: ['tabular-nums'],
   },
-  text: {
-    flex: 1,
-  },
-  greeting: {
-    ...textTheme.titleMedium,
-    fontSize: spMin(20),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
-  subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    color: colors.grey,
-    flexShrink: 1,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: r(6),
-  },
-  statusDot: {
-    width: r(7),
-    height: r(7),
-    borderRadius: r(7),
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: r(4),
-  },
+
+  actions: { flexDirection: 'row', alignItems: 'center' },
   iconButton: {
-    width: r(40),
-    height: r(40),
+    width: HIT,
+    height: HIT,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  glyph: {
-    fontSize: spMin(20),
-  },
+  pressed: { backgroundColor: palette.surfaceSunken },
+
   badge: {
     position: 'absolute',
-    top: r(4),
-    right: r(2),
-    minWidth: r(16),
-    height: r(16),
-    borderRadius: r(16),
-    backgroundColor: colors.failure,
+    top: 6,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: radius.full,
+    backgroundColor: theme.bad,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: r(3),
+    // A ring in the surface colour, so the badge reads as sitting on top of
+    // the bell rather than merging with it against a busy background.
+    borderWidth: 2,
+    borderColor: theme.canvas,
   },
   badgeText: {
-    color: colors.white,
-    fontSize: spMin(9),
+    color: palette.white,
+    fontSize: 10,
+    lineHeight: 13,
     fontFamily: fontWeights.bold,
-    fontWeight: '700',
   },
 });

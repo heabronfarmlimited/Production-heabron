@@ -25,9 +25,12 @@ import {
   View
 } from 'react-native';
 
-import { colors, getColorFromHex } from '../core/theme/colors';
+import { colors } from '../core/theme/colors';
 import { r, spMin } from '../core/theme/responsive';
+import { theme } from '../core/theme/tokens';
 import { fontWeights, textTheme } from '../core/theme/typography';
+
+import { Icon } from './Icon';
 
 /**
  * Emoji ranges denied by the Dart `FilteringTextInputFormatter.deny`.
@@ -210,15 +213,16 @@ export function AppTextField({
 }
 
 /**
- * Stands in for Material's `visibility_rounded` / `visibility_off_rounded`.
- * Colour `#334155` matches the Dart `getColorFromHex('#334155')`.
+ * The show/hide control on a password field.
+ *
+ * This was 🙈 and 👁 — a see-no-evil monkey on the control that reveals a
+ * password, in an app whose users are onboarding farmers for bank credit.
+ * It also ignored the `#334155` it was handed, because a colour emoji
+ * carries its own palette.
  */
 function EyeIcon({ off }: { off: boolean }) {
-  return (
-    <Text style={[styles.eye, { color: getColorFromHex('#334155') }]}>
-      {off ? '🙈' : '👁'}
-    </Text>
-  );
+  const Glyph = off ? Icon.Hide : Icon.Reveal;
+  return <Glyph size={20} color={theme.textMuted} />;
 }
 
 const styles = StyleSheet.create({

@@ -66,7 +66,7 @@ export function DetailRow({
             accessible={false}
             style={[styles.arrow, valueColor ? { color: valueColor } : null]}
           >
-            {' →'}
+            
           </Text>
         ) : null}
       </View>

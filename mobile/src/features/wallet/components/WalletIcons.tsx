@@ -1,67 +1,40 @@
 /**
- * Glyph icons for the wallet screens, in the same style as
- * features/auth/components/FieldIcons.tsx — drawn with text so no icon font or
- * SVG asset is needed.
+ * Wallet icons.
  *
- * Mapping to the Dart `Icons.*` each one replaces:
- *   Icons.arrow_downward                -> ArrowDownIcon   (credit)
- *   Icons.arrow_upward                  -> ArrowUpIcon     (debit)
- *   Icons.visibility_outlined           -> EyeIcon
- *   Icons.visibility_off_outlined       -> EyeOffIcon
- *   Icons.account_balance_wallet_rounded-> WalletIcon
- *   Icons.history                       -> HistoryIcon
- *   Icons.warning_amber_rounded         -> WarningIcon
- *   Icons.check_circle_outline          -> CheckCircleIcon (settlement approved)
- *   Icons.cancel_outlined               -> CancelIcon      (settlement rejected)
- *   Icons.hourglass_top_outlined        -> HourglassIcon   (settlement pending)
- *   Icons.receipt_long_outlined         -> ReceiptIcon     (empty state)
- *   Icons.close                         -> CloseIcon       (image viewer)
- *   Icons.broken_image_outlined         -> BrokenImageIcon
+ * These were emoji rendered as text — 👛 for the wallet, 🕘 for history, ⏳
+ * for a pending settlement, 🧾 for a receipt, 👁 / 🙈 for the balance
+ * toggle. A monkey covering its face, on the control that hides an agent's
+ * earnings, in an app whose records go to banks.
  *
- * `Icons.account_balance_outlined` reuses `BankIcon` from FieldIcons.
+ * They are now the app's real icons. The file is kept so the wallet screens
+ * keep importing from one place, and each export forwards to the named icon
+ * in `components/Icon`.
+ *
+ * NEW CODE SHOULD IMPORT `Icon` DIRECTLY. These aliases exist to retire the
+ * glyphs without rewriting every wallet screen at once.
  */
-import { StyleSheet, Text } from 'react-native';
-
-import { colors } from '../../../core/theme/colors';
-import { spMin } from '../../../core/theme/responsive';
+import { Icon } from '../../../components/Icon';
 
 export interface WalletIconProps {
   color?: string;
   size?: number;
 }
 
-function Glyph({
-  char,
-  color = colors.grey,
-  size = 18,
-}: WalletIconProps & { char: string }) {
-  return (
-    <Text
-      style={[styles.glyph, { color, fontSize: spMin(size) }]}
-      accessible={false}
-      allowFontScaling={false}
-    >
-      {char}
-    </Text>
-  );
-}
+/** Money into the agent's wallet. */
+export const ArrowDownIcon = Icon.MoneyIn;
+/** Money out — a settlement, a purchase. */
+export const ArrowUpIcon = Icon.MoneyOut;
 
-export const ArrowDownIcon = (p: WalletIconProps) => <Glyph char="↓" {...p} />;
-export const ArrowUpIcon = (p: WalletIconProps) => <Glyph char="↑" {...p} />;
-export const EyeIcon = (p: WalletIconProps) => <Glyph char="👁" {...p} />;
-export const EyeOffIcon = (p: WalletIconProps) => <Glyph char="🙈" {...p} />;
-export const WalletIcon = (p: WalletIconProps) => <Glyph char="👛" {...p} />;
-export const HistoryIcon = (p: WalletIconProps) => <Glyph char="🕘" {...p} />;
-export const WarningIcon = (p: WalletIconProps) => <Glyph char="⚠" {...p} />;
-export const CheckCircleIcon = (p: WalletIconProps) => <Glyph char="✓" {...p} />;
-export const CancelIcon = (p: WalletIconProps) => <Glyph char="✕" {...p} />;
-export const HourglassIcon = (p: WalletIconProps) => <Glyph char="⏳" {...p} />;
-export const ReceiptIcon = (p: WalletIconProps) => <Glyph char="🧾" {...p} />;
-export const CloseIcon = (p: WalletIconProps) => <Glyph char="✕" {...p} />;
-export const BrokenImageIcon = (p: WalletIconProps) => <Glyph char="🖼" {...p} />;
-
-const styles = StyleSheet.create({
-  glyph: {
-    textAlign: 'center',
-  },
-});
+export const EyeIcon = Icon.Reveal;
+export const EyeOffIcon = Icon.Hide;
+export const WalletIcon = Icon.Wallet;
+export const HistoryIcon = Icon.Activity;
+export const WarningIcon = Icon.Warning;
+export const CheckCircleIcon = Icon.Ok;
+export const CancelIcon = Icon.Close;
+/** A settlement Heabron has not answered yet. */
+export const HourglassIcon = Icon.Pending;
+export const ReceiptIcon = Icon.Document;
+export const CloseIcon = Icon.Close;
+/** A photograph that would not load. */
+export const BrokenImageIcon = Icon.Photo;

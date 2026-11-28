@@ -17,10 +17,12 @@ import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
 import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
 import { StateLgaDropdown } from '../../../components/StateLgaDropdown';
 import { useImageField } from '../../../core/hooks/useMediaPicker';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { PersonIcon, PhoneIcon } from '../../auth/components/FieldIcons';
 import { useUser } from '../../auth/model/authStore';
@@ -99,7 +101,7 @@ export function EditProfileScreen() {
           {avatar.uploading ? (
             <AppLoading color={colors.white} />
           ) : (
-            <Text style={styles.cameraGlyph}>📷</Text>
+            <Icon.Camera size={20} color={theme.textMuted} />
           )}
         </View>
       </Pressable>

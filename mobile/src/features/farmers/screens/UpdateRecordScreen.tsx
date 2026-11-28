@@ -15,13 +15,16 @@
  * against.
  */
 import { useRouter } from 'expo-router';
+import type { ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon, type IconProps } from '../../../components/Icon';
 import { SkeletonCard } from '../../../components/Skeleton';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { InfoCard } from '../components/InfoCard';
 import { useFarmer } from '../hooks/useFarmers';
@@ -37,7 +40,14 @@ interface RecordOption {
   key: string;
   title: string;
   description: string;
-  glyph: string;
+  /**
+   * The icon component, not a character.
+   *
+   * This field held '🌾', '🚚', '💵', '🏪' and '📝'. Typing it as a
+   * component is what stops the next option being added as an emoji: a
+   * string no longer compiles here.
+   */
+  icon: ComponentType<IconProps>;
   /** `routes.*` returns expo-router's own Href, which is not just a string. */
   route: ReturnType<typeof farmersRoutes.recordYields>;
 }
@@ -55,7 +65,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
       title: 'Production / Yield',
       description:
         'What the farmer harvested this season. Divided by their land, this is the production half of the credit score.',
-      glyph: '🌾',
+      icon: Icon.Production,
       route: farmersRoutes.recordYields(farmerId),
     },
     {
@@ -63,7 +73,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
       title: 'Produce Delivery',
       description:
         'What actually reached the buyer or warehouse, with the receipt. Repayment timeliness is measured against these.',
-      glyph: '🚚',
+      icon: Icon.Delivery,
       route: farmersRoutes.logDelivery(farmerId),
     },
     {
@@ -71,7 +81,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
       title: 'Repayment',
       description:
         'A payment made against an active loan. The repayment half of the credit score is built from these.',
-      glyph: '💵',
+      icon: Icon.Financing,
       route: farmersRoutes.recordRepayment(farmerId),
     },
     {
@@ -79,7 +89,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
       title: 'Market Access',
       description:
         'A buyer, a price and whether the sale is confirmed. Evidence that the harvest has somewhere to go.',
-      glyph: '🏪',
+      icon: Icon.Delivery,
       route: farmersRoutes.marketAccessAdd(farmerId),
     },
     {
@@ -87,7 +97,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
       title: 'Field Note',
       description:
         'Anything observed on the visit that the other four records have no place for.',
-      glyph: '📝',
+      icon: Icon.Document,
       route: farmersRoutes.fieldNoteAdd(farmerId),
     },
   ];
@@ -121,7 +131,7 @@ export function UpdateRecordScreen({ farmerId: farmerIdProp }: UpdateRecordScree
             >
               <InfoCard>
                 <View style={styles.row}>
-                  <Text style={styles.glyph}>{option.glyph}</Text>
+                  <option.icon size={22} color={theme.actionPrimary} />
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle}>{option.title}</Text>
                     <Text style={styles.rowDescription}>{option.description}</Text>
@@ -157,9 +167,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: r(12),
-  },
-  glyph: {
-    fontSize: spMin(22),
   },
   rowText: {
     flex: 1,

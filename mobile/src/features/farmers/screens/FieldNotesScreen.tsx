@@ -23,9 +23,11 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
+import { Icon } from '../../../components/Icon';
 import { SkeletonList } from '../../../components/Skeleton';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { EmptyState } from '../components/EmptyState';
 import { useDeleteFieldNote, useFieldNotes } from '../hooks/useFieldNotes';
@@ -190,7 +192,7 @@ function FieldNoteCard({
             hitSlop={8}
             onPress={onEdit}
           >
-            <Text style={styles.editGlyph}>✎</Text>
+            <Icon.Edit size={18} color={theme.actionPrimary} />
           </Pressable>
 
           <View style={{ width: r(16) }} />
@@ -201,7 +203,7 @@ function FieldNoteCard({
             hitSlop={8}
             onPress={onDelete}
           >
-            <Text style={styles.deleteGlyph}>🗑</Text>
+            <Icon.Delete size={18} color={theme.bad} />
           </Pressable>
         </View>
       </View>

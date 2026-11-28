@@ -27,8 +27,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin, w } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 
 export interface ImageGalleryDialogProps {
@@ -65,7 +67,7 @@ export function ImageGalleryDialog({
                 hitSlop={8}
                 onPress={onClose}
               >
-                <Text style={styles.close}>✕</Text>
+                <Icon.Close size={16} color={theme.textMuted} />
               </Pressable>
             </View>
 
@@ -135,7 +137,7 @@ export function FullscreenImagePager({
             hitSlop={8}
             onPress={onClose}
           >
-            <Text style={styles.fullscreenClose}>✕</Text>
+            <Icon.Close size={16} color={theme.textMuted} />
           </Pressable>
           <Text style={styles.fullscreenTitle}>{title}</Text>
         </View>
@@ -189,9 +191,7 @@ function GalleryImage({
   if (failed) {
     return (
       <View style={[style, styles.imageFallback, fill && styles.imageFill]}>
-        <Text accessible={false} style={styles.imageFallbackGlyph}>
-          🖼
-        </Text>
+        <Icon.Photo size={22} color={theme.textFaint} />
       </View>
     );
   }

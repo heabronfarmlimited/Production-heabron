@@ -16,8 +16,10 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { resolveCoopScoreColor, titleCase } from '../../../core/utils/format';
 import { resolveFarm, type Farmer } from '../model/farmer';
@@ -65,9 +67,7 @@ export function FarmerScoreTile({ farmer, onPress, testID }: FarmerScoreTileProp
               accessible={false}
             />
           ) : (
-            <Text accessible={false} style={styles.avatarGlyph}>
-              👤
-            </Text>
+            <Icon.Agent size={20} color={theme.text} />
           )}
         </View>
 

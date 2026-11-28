@@ -1,73 +1,76 @@
 /**
- * Field prefix icons — stand-ins for the Material icons the Flutter forms used
- * as `prefixWidget`, drawn with views and text so no icon font or SVG asset is
- * required. All render at the Dart grey (`AppColors.grey`).
+ * Form-field icons.
  *
- * Mapping to the Dart icons:
- *   Icons.email                -> EmailIcon
- *   Icons.password / lock      -> PasswordIcon
- *   Icons.person               -> PersonIcon
- *   Icons.phone                -> PhoneIcon
- *   Icons.badge_outlined       -> BadgeIcon
- *   Icons.calendar_today       -> CalendarIcon
- *   Icons.search               -> SearchIcon
- *   Icons.account_balance      -> BankIcon
+ * These were emoji rendered as text — ✉, 🔒, 👤, 📞, 🪪, 📅, 🔍, 🏦, 📷 — each drawn by whatever
+ * emoji font the handset shipped, ignoring the `color` prop they were
+ * passed, and announced by a screen reader as their Unicode name rather
+ * than their meaning.
+ *
+ * They are now the app's real icons. The file is kept so the ~18 call
+ * sites that import from it keep working, and each export forwards to the
+ * named icon in `components/Icon`.
+ *
+ * NEW CODE SHOULD IMPORT `Icon` DIRECTLY. These aliases exist to retire the
+ * glyphs without touching every screen in one commit, not as a second icon
+ * API.
  */
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../../../core/theme/colors';
-import { r, spMin } from '../../../core/theme/responsive';
+import { Icon } from '../../../components/Icon';
+import { palette, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
 
-interface IconProps {
+export interface IconProps {
   color?: string;
   size?: number;
 }
 
-function Glyph({ char, color = colors.grey, size = 18 }: IconProps & { char: string }) {
-  return (
-    <Text style={[styles.glyph, { color, fontSize: spMin(size) }]} accessible={false}>
-      {char}
-    </Text>
-  );
+export const EmailIcon = Icon.Email;
+export const PasswordIcon = Icon.Password;
+export const PersonIcon = Icon.Agent;
+export const PhoneIcon = Icon.Phone;
+export const BadgeIcon = Icon.Identity;
+export const CalendarIcon = Icon.Date;
+export const SearchIcon = Icon.Search;
+export const BankIcon = Icon.Bank;
+export const CameraIcon = Icon.Camera;
+
+/**
+ * The naira sign, for a currency field's prefix.
+ *
+ * Not an icon — it is a character in the running type, and it has to match
+ * the field's font and size or an amount reads as "₦ 40,000" in two
+ * typefaces. Lucide has no naira glyph and drawing one as SVG would be
+ * worse: it would not follow the OS font-size setting with the number
+ * beside it.
+ */
+export function NairaPrefix({ color = theme.textMuted }: IconProps) {
+  return <Text style={[styles.naira, { color }]}>₦</Text>;
 }
 
-export const EmailIcon = (p: IconProps) => <Glyph char="✉" {...p} />;
-export const PasswordIcon = (p: IconProps) => <Glyph char="🔒" {...p} />;
-export const PersonIcon = (p: IconProps) => <Glyph char="👤" {...p} />;
-export const PhoneIcon = (p: IconProps) => <Glyph char="📞" {...p} />;
-export const BadgeIcon = (p: IconProps) => <Glyph char="🪪" {...p} />;
-export const CalendarIcon = (p: IconProps) => <Glyph char="📅" {...p} />;
-export const SearchIcon = (p: IconProps) => <Glyph char="🔍" {...p} />;
-export const BankIcon = (p: IconProps) => <Glyph char="🏦" {...p} />;
-export const CameraIcon = (p: IconProps) => <Glyph char="📷" {...p} />;
-export const NairaPrefix = ({ color = colors.primary }: IconProps) => (
-  <Text style={[styles.naira, { color }]}>₦</Text>
-);
-
-/** A simple circular avatar placeholder — Dart used `Icons.person` at 48. */
+/**
+ * A farmer's photograph has not loaded, or there is none.
+ *
+ * The 👤 this replaces was a colour emoji inside a grey circle: on iOS a
+ * blue-shirted bust, on Android a grey one, and it ignored the colour it
+ * was given.
+ */
 export function PersonAvatarPlaceholder({ size = 48 }: { size?: number }) {
   return (
-    <View
-      style={[
-        styles.avatar,
-        { width: r(size), height: r(size), borderRadius: r(size) },
-      ]}
-    >
-      <Glyph char="👤" size={size * 0.45} />
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+      <Icon.Agent size={Math.round(size * 0.45)} color={theme.textFaint} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  glyph: {
-    textAlign: 'center',
-  },
   naira: {
-    fontSize: spMin(16),
-    fontWeight: '600',
+    fontSize: 16,
+    fontFamily: fontWeights.semiBold,
+    includeFontPadding: false,
   },
   avatar: {
-    backgroundColor: colors.secondary100,
+    backgroundColor: palette.surfaceSunken,
     alignItems: 'center',
     justifyContent: 'center',
   },

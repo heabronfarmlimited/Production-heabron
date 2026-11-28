@@ -17,8 +17,10 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppLoading } from '../../../components/AppLoading';
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { palette, theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 
 /** Dart `AppColors.grey.withValues(alpha: 0.3)` on the idle card border. */
@@ -71,9 +73,13 @@ export function UploadCard({
         onPress={onPress}
         style={[styles.card, hasValue ? styles.cardFilled : styles.cardIdle]}
       >
-        <Text accessible={false} style={styles.glyph}>
-          {hasValue ? '✓' : '☁'}
-        </Text>
+        {/* A tick once a file is attached, a camera before. The ☁ this
+            replaces meant "cloud", which is where the file is NOT yet. */}
+        {hasValue ? (
+          <Icon.Ok size={20} color={theme.good} />
+        ) : (
+          <Icon.Upload size={20} color={theme.textMuted} />
+        )}
 
         <Text
           style={[styles.cardLabel, hasValue ? styles.filledText : styles.idleText]}
@@ -96,7 +102,7 @@ export function UploadCard({
             onPress={onClear}
             style={styles.clear}
           >
-            <Text style={styles.clearText}>✕</Text>
+            <Icon.Close size={16} color={theme.textMuted} />
           </Pressable>
         ) : null}
       </Pressable>
@@ -173,9 +179,11 @@ export function MultiUploadCard({
         style={[styles.card, styles.cardColumn, hasValue ? styles.cardFilled : styles.cardIdle]}
       >
         <View style={styles.cardRow}>
-          <Text accessible={false} style={styles.glyph}>
-            {hasValue ? '✓' : '➕'}
-          </Text>
+          {hasValue ? (
+            <Icon.Ok size={20} color={theme.good} />
+          ) : (
+            <Icon.Camera size={20} color={theme.textMuted} />
+          )}
           <Text style={[styles.cardLabel, hasValue ? styles.filledText : styles.idleText]}>
             {hasValue
               ? `${count} photo${count === 1 ? '' : 's'} added${atMax ? ' (maximum)' : ''}`
@@ -202,7 +210,7 @@ export function MultiUploadCard({
                     onPress={() => onRemove(index)}
                     style={styles.stripRemove}
                   >
-                    <Text style={styles.stripRemoveText}>✕</Text>
+                    <Icon.Close size={12} color={palette.white} />
                   </Pressable>
                 ) : null}
               </View>
@@ -241,12 +249,11 @@ export function UploadRow({
       onPress={onPress}
       style={styles.uploadRow}
     >
-      <Text
-        accessible={false}
-        style={[styles.glyph, hasFile ? styles.successText : styles.idleText]}
-      >
-        {hasFile ? '✓' : '⬆'}
-      </Text>
+      {hasFile ? (
+        <Icon.Ok size={20} color={theme.good} />
+      ) : (
+        <Icon.Upload size={20} color={theme.textMuted} />
+      )}
 
       <View style={styles.uploadRowText}>
         <Text style={styles.uploadRowTitle}>{title}</Text>
@@ -268,7 +275,7 @@ export function UploadRow({
   );
 }
 
-/** Falls back to a broken-image glyph, as the Dart `errorBuilder` did. */
+/** Falls back to a photo icon when the file will not decode. */
 function Thumbnail({ uri, size }: { uri: string; size: number }) {
   const [failed, setFailed] = useState(false);
   const box = { width: r(size), height: r(size), borderRadius: r(4) };
@@ -276,9 +283,7 @@ function Thumbnail({ uri, size }: { uri: string; size: number }) {
   if (failed) {
     return (
       <View style={[styles.thumbFallback, box]}>
-        <Text accessible={false} style={styles.thumbFallbackText}>
-          🖼
-        </Text>
+        <Icon.Photo size={Math.round(size * 0.4)} color={theme.textFaint} />
       </View>
     );
   }

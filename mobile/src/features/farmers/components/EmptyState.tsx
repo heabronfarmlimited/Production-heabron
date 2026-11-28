@@ -10,8 +10,10 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { textTheme } from '../../../core/theme/typography';
 
 export interface EmptyStateProps {
@@ -55,9 +57,7 @@ export function EmptyState({ text, icon, hint, action }: EmptyStateProps) {
 /** `Icons.person_off_outlined` at size 64, grey — the farmers list empty icon. */
 export function PersonOffIcon() {
   return (
-    <Text accessible={false} style={styles.bigGlyph}>
-      🚫
-    </Text>
+    <Icon.Warning size={22} color={theme.bad} />
   );
 }
 

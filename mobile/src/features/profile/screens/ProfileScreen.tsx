@@ -20,10 +20,12 @@ import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AuthBackButton } from '../../../components/BaseAppBar';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
+import { Icon } from '../../../components/Icon';
 import { SkeletonCard } from '../../../components/Skeleton';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { titleCase } from '../../../core/utils/format';
 import { PersonIcon } from '../../auth/components/FieldIcons';
@@ -119,7 +121,7 @@ export function ProfileScreen() {
         onPress={() => router.push(routes.profileEdit)}
       >
         <Text style={styles.editText}>Edit profile</Text>
-        <Text style={styles.editGlyph}>✎</Text>
+        <Icon.Edit size={18} color={theme.actionPrimary} />
       </Pressable>
 
       <View style={{ height: h(20) }} />
@@ -134,7 +136,11 @@ export function ProfileScreen() {
           onPress={() => router.push(routes.bankAccount)}
           style={hasBank ? styles.bankCardNeutral : styles.bankCardWarning}
         >
-          <Text style={styles.bankGlyph}>{hasBank ? '🏦' : '⚠️'}</Text>
+          {hasBank ? (
+            <Icon.Bank size={20} color={theme.good} />
+          ) : (
+            <Icon.Warning size={20} color={theme.wait} />
+          )}
           <View style={styles.bankText}>
             <Text style={[styles.bankTitle, !hasBank && styles.bankTitleWarning]}>
               {hasBank ? 'Update Bank Details' : 'Add Bank Details'}
@@ -323,9 +329,6 @@ const styles = StyleSheet.create({
     borderColor: '#FED7AA',
     borderRadius: r(8),
     padding: r(14),
-  },
-  bankGlyph: {
-    fontSize: spMin(20),
   },
   bankText: {
     flex: 1,

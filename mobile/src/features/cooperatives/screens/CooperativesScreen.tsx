@@ -26,10 +26,13 @@ import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
+import { Icon } from '../../../components/Icon';
 import { SkeletonList } from '../../../components/Skeleton';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
+import { palette } from '../../../core/theme/tokens';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import { titleCase } from '../../../core/utils/format';
 import { SearchIcon } from '../../auth/components/FieldIcons';
@@ -70,7 +73,7 @@ export function CooperativesScreen() {
             style={styles.iconButton}
             onPress={() => router.push(routes.notifications)}
           >
-            <Text style={styles.icon}>🔔</Text>
+            <Icon.Bell size={20} color={theme.text} />
           </Pressable>
 
           <Pressable
@@ -80,7 +83,7 @@ export function CooperativesScreen() {
             style={styles.iconButton}
             onPress={() => router.push(routes.profile)}
           >
-            <Text style={styles.icon}>👤</Text>
+            <Icon.Agent size={20} color={theme.text} />
           </Pressable>
         </View>
       </View>
@@ -123,7 +126,7 @@ export function CooperativesScreen() {
             />
           }
           ListEmptyComponent={
-            !isLoading ? <EmptyState text="No cooperatives found" glyph="🏘" /> : null
+            !isLoading ? <EmptyState text="No cooperatives found" icon={Icon.Cooperative} /> : null
           }
           ListFooterComponent={
             hasNextPage ? (
@@ -142,7 +145,7 @@ export function CooperativesScreen() {
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         testID="cooperatives-add"
       >
-        <Text style={styles.fabIcon}>＋</Text>
+        <Icon.Add size={26} color={palette.white} />
       </Pressable>
     </AppSkeleton>
   );
@@ -195,10 +198,5 @@ const styles = StyleSheet.create({
   },
   fabPressed: {
     opacity: 0.85,
-  },
-  fabIcon: {
-    color: colors.white,
-    fontSize: spMin(28),
-    lineHeight: spMin(32),
   },
 });

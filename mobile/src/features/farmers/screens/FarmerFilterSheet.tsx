@@ -23,9 +23,11 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { AppButton } from '../../../components/AppButton';
 import { AppDropdown } from '../../../components/AppDropdown';
 import { AppTextField } from '../../../components/AppTextField';
+import { Icon } from '../../../components/Icon';
 import { CREDIT_TIERS } from '../../../core/api/domainConstants';
 import { colors } from '../../../core/theme/colors';
 import { h, r, screenHeight, spMin } from '../../../core/theme/responsive';
+import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
 import type { FarmerFilters } from '../hooks/useFarmers';
 import {
@@ -105,7 +107,7 @@ export function FarmerFilterSheet({
             hitSlop={8}
             onPress={onClose}
           >
-            <Text style={styles.close}>✕</Text>
+            <Icon.Close size={16} color={theme.textMuted} />
           </Pressable>
         </View>
 

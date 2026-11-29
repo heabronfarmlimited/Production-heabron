@@ -746,8 +746,13 @@ test('credit score: tier bands are contiguous and bounded (model v3.0)', () => {
   //   A 95-100 | B 85-94 | C 75-84 | D 0-74
   //
   // A moved from 90 to 95. It is the only grade that unlocks the full land
-  // ceiling and a 2x step-up, so the bar for it is now higher. The document
-  // leaves the C and D cut-offs "to be confirmed", so those stand.
+  // ceiling and a 2x step-up, so the bar for it is now higher.
+  //
+  // C is 75 and above — confirmed by Heabron on 29 Nov 2026, resolving the
+  // "to be confirmed" the loan-limit document left against the C and D
+  // cut-offs. The engine already used 75; the document's prose said 70 in
+  // one place, and the two had never been reconciled. 75 is the decision,
+  // and these assertions are where it is now recorded.
   assert.equal(score.tierForScore(100), 'A');
   assert.equal(score.tierForScore(95), 'A');
   assert.equal(score.tierForScore(94.9), 'B');

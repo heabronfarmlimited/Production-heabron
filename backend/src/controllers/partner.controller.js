@@ -8,6 +8,7 @@ const { shapeFarmersForPartner } = require('../utils/shapeFarmer');
 const logger = require('../utils/logger');
 const { nameOrPublicId } = require('../utils/search');
 const { chunk } = require('../utils/profiles');
+const { organisationPublicId } = require('../services/public-id');
 
 function riskLevel(score) {
   if (score == null) return 'unknown';
@@ -234,7 +235,15 @@ async function getMyOrganization(req, res) {
     else totals.pending += 1;
   }
 
-  return ok(res, { ...partner, stats: { users: userCount || 0, financing: totals } });
+  return ok(res, {
+    ...partner,
+    // HB-ORG-0007, derived from the org_number already on the row. The page
+    // printed the bare integer beside users carrying HB-FI-0003-U02, so the
+    // one ID naming the organisation itself was the only one that did not
+    // look like an ID.
+    org_public_id: organisationPublicId(partner.org_number),
+    stats: { users: userCount || 0, financing: totals },
+  });
 }
 
 /**

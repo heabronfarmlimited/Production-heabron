@@ -2896,25 +2896,6 @@
           application/json:
             schema:
               $ref: "#/components/schemas/PaginatedEnvelope"
-/partner/farmers/{farmerId}/field-notes:
-  get:
-    tags:
-      - Partner — Farmers
-    summary: List by farmer
-    parameters:
-      - name: farmerId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    responses:
-      "200":
-        description: Success
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PaginatedEnvelope"
 /partner/notifications:
   get:
     tags:

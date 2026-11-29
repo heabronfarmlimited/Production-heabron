@@ -22,10 +22,14 @@ function normalizePartner(p) {
   // both response shapes: login sends camelCase, /auth/me sends the row.
   const orgType = p.orgType ?? p.org_type ?? null;
   const orgRole = p.orgRole ?? p.org_role ?? null;
+  // The organisation's own ID, HB-ORG-0007. Same two-shape problem as the
+  // pair above: login sends orgPublicId, /auth/me sends org_public_id.
+  const orgPublicId = p.orgPublicId ?? p.org_public_id ?? null;
   return {
     id: p.id,
     orgType,
     orgRole,
+    orgPublicId,
     organizationName,
     organizationEmail,
     logoUrl,
@@ -40,6 +44,7 @@ function normalizePartner(p) {
     // snake_case aliases so any page reading either convention works
     org_type: orgType,
     org_role: orgRole,
+    org_public_id: orgPublicId,
     organization_name: organizationName,
     organization_email: organizationEmail,
     logo_url: logoUrl,

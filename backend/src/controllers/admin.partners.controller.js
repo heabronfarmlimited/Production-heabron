@@ -10,6 +10,11 @@ const email = require('../services/email');
 const config = require('../config');
 const logger = require('../utils/logger');
 const { containsPattern } = require('../utils/search');
+const { organisationPublicId } = require('../services/public-id');
+
+/** Attach each organisation's derived HB-ORG-0007 to a list of rows. */
+const withOrgIds = (rows) =>
+  (rows || []).map((r) => ({ ...r, org_public_id: organisationPublicId(r.org_number) }));
 const { getProfileFor } = require('../utils/profiles');
 const { nextOrgNumber, assignProfilePublicId } = require('../services/public-id');
 
@@ -203,7 +208,7 @@ async function listPartners(req, res) {
   q = q.order('created_at', { ascending: false }).range(from, to);
   const { data, count, error } = await q;
   if (error) throw error;
-  return paginated(res, data || [], { page, pageSize, total: count || 0 });
+  return paginated(res, withOrgIds(data), { page, pageSize, total: count || 0 });
 }
 
 async function getPartner(req, res) {
@@ -239,7 +244,11 @@ async function getPartner(req, res) {
   }
   totals.totalAmount = Math.round(totals.totalAmount * 100) / 100;
 
-  return ok(res, { ...data, stats: { users: userRes.count || 0, financing: totals } });
+  return ok(res, {
+    ...data,
+    org_public_id: organisationPublicId(data.org_number),
+    stats: { users: userRes.count || 0, financing: totals },
+  });
 }
 
 /**

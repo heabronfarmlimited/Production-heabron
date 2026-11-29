@@ -124,7 +124,8 @@ async function farmerCreditReport(req, res) {
   // a member of a cooperative so forwarded. Partners keep their read-only
   // directory browse (`/partner/farmers`) — that is deliberate per the route
   // comments — but the full credit file is now restricted to their portfolio.
-  if (isPartner(req.user)) {
+  const viewerIsPartner = isPartner(req.user);
+  if (viewerIsPartner) {
     const allowed = await partnerMaySeeFarmer(sb, req.user.partnerId, farmerId);
     if (!allowed) {
       return forbidden(res, 'This farmer is not in your organization\'s portfolio');
@@ -145,7 +146,19 @@ async function farmerCreditReport(req, res) {
     sb.from('produce_deliveries').select('*').eq('farmer_id', farmerId).order('date_delivered', { ascending: false }).limit(20),
     sb.from('seasonal_productions').select('*').eq('farmer_id', farmerId).order('expected_harvest_date', { ascending: true, nullsFirst: true }).limit(200),
     sb.from('market_access_records').select('*').eq('farmer_id', farmerId).order('season_year', { ascending: true, nullsFirst: true }).limit(200),
-    sb.from('field_notes').select('*').eq('farmer_id', farmerId).order('event_date', { ascending: false }).limit(500),
+    /*
+      FIELD NOTES ARE INTERNAL. THEY ARE NOT READ FOR A PARTNER AT ALL.
+
+      A field note is the agent's own account of a visit — what the farmer
+      said, what the agent suspected, who else was on the plot. Heabron
+      decided (29 Nov 2026) that no partner organisation sees them, and the
+      safest way to honour that is not to load them: a row that was never
+      fetched cannot be leaked by a later change to the response, a log line
+      or an export. The admin report is unchanged.
+    */
+    viewerIsPartner
+      ? Promise.resolve({ data: null, error: null })
+      : sb.from('field_notes').select('*').eq('farmer_id', farmerId).order('event_date', { ascending: false }).limit(500),
   ]);
   for (const r of [farmer, score, history, financings, repayments, deliveries, productions, marketAccess, fieldNotes]) {
     if (r.error) throw r.error;
@@ -201,7 +214,15 @@ async function farmerCreditReport(req, res) {
     recentDeliveries: deliveries.data || [],
     seasonalProductions: productions.data || [],
     marketAccess: marketAccess.data || [],
-    fieldNotes: fieldNotes.data || [],
+    /*
+      Absent for a partner, rather than an empty array.
+
+      The difference matters to the client: an empty array says "this farmer
+      has no notes", which invites a lender to conclude nothing was observed.
+      A missing key says "notes are not part of your report", and the portal
+      drops the tab entirely instead of offering an empty one.
+    */
+    ...(viewerIsPartner ? {} : { fieldNotes: fieldNotes.data || [] }),
     riskFlags: flags,
   });
 }

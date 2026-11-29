@@ -349,6 +349,48 @@ test('every field an admin may edit on a partner has a column to write it to', (
   );
 });
 
+/* ────────────────────────────────── the organisation's own ID: HB-ORG-0007 */
+
+test('an organisation ID is the org number in the documented shape', () => {
+  const { organisationPublicId } = require(path.join(ROOT, 'src', 'services', 'public-id'));
+
+  assert.equal(organisationPublicId(7), 'HB-ORG-0007');
+  assert.equal(organisationPublicId(1), 'HB-ORG-0001');
+  assert.equal(organisationPublicId(1234), 'HB-ORG-1234');
+  // Five digits rather than a truncated four: an ID that silently wraps at
+  // 10,000 organisations would collide, which is the one thing it may not do.
+  assert.equal(organisationPublicId(12345), 'HB-ORG-12345');
+});
+
+test('an organisation with no number has no ID, rather than a made-up one', () => {
+  // Partners created before migration 014 have a null org_number. Showing
+  // HB-ORG-0000 for all of them would be worse than showing nothing: it
+  // reads as a real identifier and it is the same one for every such row.
+  for (const bad of [null, undefined, 0, -1, 1.5, '', 'seven', NaN, Infinity]) {
+    assert.equal(organisationPublicIdOf(bad), null, `${String(bad)} produced an ID`);
+  }
+});
+
+test('it is derived, never stored', () => {
+  // The point of deriving it: there is no second copy to fall out of step
+  // with org_number, which is the number every user ID in that organisation
+  // is built from. A column would need a backfill and could drift.
+  const migrations = fs.readdirSync(path.join(ROOT, 'migrations'))
+    .filter((f) => f.endsWith('.sql'))
+    .map((f) => fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8'))
+    .join('\n');
+  assert.doesNotMatch(
+    migrations,
+    /org_public_id/,
+    'org_public_id was added as a column — it is derived from org_number',
+  );
+});
+
+function organisationPublicIdOf(v) {
+  const { organisationPublicId } = require(path.join(ROOT, 'src', 'services', 'public-id'));
+  return organisationPublicId(v);
+}
+
 /** Comments out before matching: a `)` in one has truncated a match before. */
 function withoutComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');

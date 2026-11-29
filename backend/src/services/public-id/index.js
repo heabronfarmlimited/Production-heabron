@@ -93,6 +93,34 @@ async function nextOrgNumber(sb) {
 }
 
 /**
+ * An organisation's own ID: HB-ORG-0007.
+ *
+ * WHY THIS IS DERIVED AND NOT A COLUMN
+ *
+ * `partners.org_number` has been allocated since migration 014, is unique,
+ * and is already immutable in practice — it is the middle of every user ID
+ * that organisation issues, so changing it would orphan its whole team. The
+ * displayed ID is a pure function of that integer, which means there is
+ * nothing to backfill, nothing to keep in step, and no way for the two to
+ * disagree. A second stored copy could drift; this cannot.
+ *
+ * Until now the portal printed the bare integer — "Organisation ID: 7" —
+ * next to users carrying HB-FI-0003-U02, so the one ID that identifies the
+ * organisation itself was the only one that did not look like an ID.
+ *
+ * ORG rather than the two-letter type code: an organisation's type can be
+ * corrected after it is created, and an identifier that changes when
+ * somebody fixes a dropdown is not an identifier. Null in, null out — a
+ * partner created before migration 014 has no number, and inventing one
+ * would be worse than showing nothing.
+ */
+function organisationPublicId(orgNumber) {
+  const n = Number(orgNumber);
+  if (!Number.isInteger(n) || n < 1) return null;
+  return `HB-ORG-${pad(n, 4)}`;
+}
+
+/**
  * Build a partner user's ID: HB-FI-0003-U02.
  *
  * The organisation's number is already allocated (it is on the row); only the
@@ -192,6 +220,7 @@ module.exports = {
   stateCode,
   nextSeq,
   nextOrgNumber,
+  organisationPublicId,
   allocatePartnerUserId,
   allocateStaffId,
   assignProfilePublicId,

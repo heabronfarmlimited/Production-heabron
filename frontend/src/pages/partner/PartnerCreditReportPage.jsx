@@ -118,7 +118,17 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
 
   const productions = Array.isArray(report?.seasonalProductions) ? report.seasonalProductions : [];
   const marketRecords = Array.isArray(report?.marketAccess) ? report.marketAccess : [];
-  const notes = Array.isArray(report?.fieldNotes) ? report.fieldNotes : [];
+  /*
+    Field notes are internal, and a partner's report does not carry them.
+
+    `fieldNotes` is ABSENT from the partner response rather than empty, so
+    presence of the key is what decides whether this page has a notes tab at
+    all. An empty tab would tell a lender there were no observations, which
+    is a claim about the farmer; no tab says the notes are not theirs to
+    read, which is the truth.
+  */
+  const notesVisible = Array.isArray(report?.fieldNotes);
+  const notes = notesVisible ? report.fieldNotes : [];
 
   /*
     SCORED, OR SIMPLY NOT ASSESSED YET?
@@ -152,8 +162,8 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
     { key: 'cycles', label: 'Financing cycles', count: loans.length },
     { key: 'yield', label: 'Yield history', count: productions.length },
     { key: 'market', label: 'Market access', count: marketRecords.length },
-    { key: 'notes', label: 'Field notes', count: notes.length },
-  ], [loans.length, productions.length, marketRecords.length, notes.length]);
+    ...(notesVisible ? [{ key: 'notes', label: 'Field notes', count: notes.length }] : []),
+  ], [loans.length, productions.length, marketRecords.length, notes.length, notesVisible]);
 
   const noActivity = tabs.every((t) => t.count === 0);
   const [chosenTab, setChosenTab] = useState(null);
@@ -431,7 +441,9 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
                 <OutstandingItem label="Seasonal production" hint="Crop, inputs and harvest for a season" />
                 <OutstandingItem label="Market access" hint="Who buys the produce, and at what price" />
                 <OutstandingItem label="Financing cycle" hint="Created when a request is approved and disbursed" />
-                <OutstandingItem label="Field notes" hint="Added by the field agent on a visit" />
+                {notesVisible && (
+                  <OutstandingItem label="Field notes" hint="Added by the field agent on a visit" />
+                )}
               </ul>
             </Card>
           ) : (

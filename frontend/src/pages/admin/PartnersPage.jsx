@@ -275,7 +275,11 @@ function CreatePartnerModal({ onClose, onCreated }) {
             </div>
             <div className="flex justify-between gap-3 text-base">
               <dt className="text-slate-500">Organisation number</dt>
-              <dd className="text-ink">{result.partner?.org_number ?? '—'}</dd>
+              <dd className="text-ink">
+                {result.partner?.org_public_id
+                  ? <Code value={result.partner.org_public_id} />
+                  : '—'}
+              </dd>
             </div>
             <div className="flex justify-between gap-3 text-base">
               <dt className="text-slate-500">First user</dt>

@@ -12,7 +12,6 @@ const credit = require('../controllers/credit.controller');
 const financing = require('../controllers/financing.controller');
 const productions = require('../controllers/productions.controller');
 const marketAccess = require('../controllers/marketAccess.controller');
-const fieldNotes = require('../controllers/fieldNotes.controller');
 const notifications = require('../controllers/notifications.controller');
 const profile = require('../controllers/profile.controller');
 const uploads = require('../controllers/uploads.controller');
@@ -86,10 +85,19 @@ router.get('/farmers', asyncHandler(partner.browseFarmers));
 router.get('/credit/farmers/:farmerId/report', requireParamUuid('farmerId'), asyncHandler(credit.farmerCreditReport));
 router.get('/credit/cooperatives/:cooperativeId/report', requireParamUuid('cooperativeId'), asyncHandler(credit.cooperativeCreditReport));
 
-// Borrower profile tabs (read-only) — seasonal yield, offtake history, field notes.
+// Borrower profile tabs (read-only) — seasonal yield and offtake history.
+//
+// FIELD NOTES ARE NOT HERE, AND MUST NOT BE ADDED BACK.
+//
+// `/farmers/:farmerId/field-notes` was registered on this router and served
+// a field agent's own account of a visit — what the farmer said, what the
+// agent suspected, who else was on the plot — to any lender holding that
+// farmer in their portfolio. Heabron decided on 29 Nov 2026 that notes are
+// internal: the admin router keeps the endpoint, this one does not, and
+// `farmerCreditReport` does not read the table at all for a partner.
+// `scripts/verify-field-notes-private.js` fails if either comes back.
 router.get('/farmers/:farmerId/seasonal-yield', requireParamUuid('farmerId'), asyncHandler(productions.farmerSeasonalYield));
 router.get('/farmers/:farmerId/market-access', requireParamUuid('farmerId'), asyncHandler(marketAccess.listByFarmer));
-router.get('/farmers/:farmerId/field-notes', requireParamUuid('farmerId'), asyncHandler(fieldNotes.listByFarmer));
 
 // Financing requests forwarded to this partner only
 router.get('/financing-requests', validate(v.listQueries.financing, 'query'), asyncHandler(financing.list));

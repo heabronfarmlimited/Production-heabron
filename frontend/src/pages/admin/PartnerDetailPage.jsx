@@ -63,7 +63,7 @@ export default function PartnerDetailPage() {
         title={partner.organization_name}
         description={[
           PARTNER_TYPE_LABELS[partner.org_type] || 'Type not set',
-          partner.org_number ? `Organisation ${partner.org_number}` : null,
+          partner.org_public_id || null,
           `Partner since ${formatDate(partner.created_at)}`,
         ]
           .filter(Boolean)

@@ -1,6 +1,7 @@
 'use strict';
 
 const { supabaseAdmin } = require('../config/supabase');
+const { organisationPublicId } = require('../services/public-id');
 const { signAccessToken, signRefreshToken, verifyToken } = require('../utils/jwt');
 const { createOtp, consumeOtp, OTP_PURPOSES } = require('../services/otp');
 const { ok, created, badRequest, unauthorized, notFound, conflict, serverError } = require('../utils/response');
@@ -464,7 +465,7 @@ async function finishLogin(req, res, sb, userId) {
   if (roleRow?.partner_id) {
     const { data: p } = await sb
       .from('partners')
-      .select('id, organization_name, logo_url, status, org_type')
+      .select('id, organization_name, logo_url, status, org_type, org_number')
       .eq('id', roleRow.partner_id)
       .maybeSingle();
     partner = p
@@ -478,6 +479,10 @@ async function finishLogin(req, res, sb, userId) {
           // to the lender menu they have been using rather than showing an
           // empty sidebar.
           orgType: p.org_type || null,
+          // HB-ORG-0007. Derived from org_number rather than stored, so it
+          // cannot drift from the number that forms every user ID this
+          // organisation issues.
+          orgPublicId: organisationPublicId(p.org_number),
           orgRole: roleRow.org_role || null,
         }
       : null;
@@ -743,7 +748,13 @@ async function me(req, res) {
     // user gets. Omitting it here was a reload bug waiting to happen: login
     // returned it, /auth/me did not, so a refresh silently widened or
     // narrowed the sidebar until the next sign-in.
-    partner = data ? { ...data, org_role: roleRow.org_role || null } : null;
+    partner = data
+      ? {
+          ...data,
+          org_role: roleRow.org_role || null,
+          org_public_id: organisationPublicId(data.org_number),
+        }
+      : null;
   }
 
   return ok(res, {

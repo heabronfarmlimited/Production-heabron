@@ -177,7 +177,10 @@ export default function PartnerOrganisationPage() {
           <dl className="mt-5 space-y-2.5 border-t border-slate-200 pt-4">
             <div className="flex justify-between gap-3 text-base">
               <dt className="text-slate-500">Organisation ID</dt>
-              <dd>{org?.org_number ? <Code value={org.org_number} /> : <span className="text-slate-400">—</span>}</dd>
+              {/* HB-ORG-0007, derived server-side from org_number. This
+                  printed the bare integer — "7" — beside colleagues carrying
+                  HB-FI-0003-U02. */}
+              <dd>{org?.org_public_id ? <Code value={org.org_public_id} /> : <span className="text-slate-400">—</span>}</dd>
             </div>
             <div className="flex justify-between gap-3 text-base">
               <dt className="text-slate-500">Login email</dt>

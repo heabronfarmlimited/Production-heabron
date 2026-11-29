@@ -219,7 +219,7 @@ function InsuranceBook({ data, isLoading, navigate, totals }) {
         ) : (
           <>
             <MetricCard
-              label="Farmers covered"
+              label="Total farmers covered"
               value={formatNumber(cover.farmersCovered ?? 0)}
               sub={
                 cover.cooperativesCovered > 0
@@ -229,7 +229,7 @@ function InsuranceBook({ data, isLoading, navigate, totals }) {
               to="/partner/policies"
             />
             <MetricCard
-              label="Premium collected"
+              label="Total premium collected"
               value={formatNaira(book.premiumCollected ?? 0)}
               sub={
                 book.premiumQuoted > 0
@@ -239,13 +239,13 @@ function InsuranceBook({ data, isLoading, navigate, totals }) {
               to="/partner/policies"
             />
             <MetricCard
-              label="Claims filed"
+              label="Total claims filed"
               value={formatNumber(book.claimsFiled ?? 0)}
               sub={claimsOpen > 0 ? `${formatNumber(claimsOpen)} still open` : 'None open'}
               to="/partner/claims"
             />
             <MetricCard
-              label="Claims paid"
+              label="Total claims paid"
               value={formatNaira(book.claimsPaidAmount ?? 0)}
               sub={`Across ${formatNumber(book.claimsPaidCount ?? 0)} settled claim${
                 book.claimsPaidCount === 1 ? '' : 's'

@@ -418,6 +418,246 @@ async function insurancePartnerDashboard(sb, partnerId) {
   };
 }
 
+/**
+ * Which planting season a date falls in.
+ *
+ * `supplier_orders` has no season column — it has `placed_at` — and two of
+ * the figures an input supplier asked for are stated in seasons: orders
+ * "this season", and repeat buyers who "bought last season and bought
+ * again". So the season is derived from the date.
+ *
+ * Wet is April to October and dry is November to March, which is the split
+ * the rest of this platform already uses (`season: wet | dry | all_year` on
+ * supplier prices). A dry season spans the new year, so it is named for the
+ * year it STARTED in: January 2027 belongs to Dry 2026, not Dry 2027.
+ * Naming it for the calendar year would split one buying season in two and
+ * make every January customer look like a new one.
+ *
+ * This is a derivation, not a record. If Heabron runs seasons on different
+ * months, this is the one function to change.
+ */
+function seasonOf(value) {
+  const d = value ? new Date(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return null;
+  const month = d.getUTCMonth() + 1; // 1-12
+  const year = d.getUTCFullYear();
+  if (month >= 4 && month <= 10) return `Wet ${year}`;
+  return `Dry ${month <= 3 ? year - 1 : year}`;
+}
+
+/**
+ * THE INPUT SUPPLIER'S BOOK.
+ *
+ * Same fault as the insurer had: a company selling fertiliser opened the
+ * portal and was shown Outstanding, Repaid and "Your borrowers by grade".
+ *
+ * WHAT COUNTS AS A SALE
+ *
+ * `placed`, `confirmed`, `dispatched` and `delivered`. A `draft` is not an
+ * order yet — it is a basket somebody is still filling — and a `cancelled`
+ * order is not revenue. Counting either would overstate the one figure a
+ * supplier checks their own books against.
+ *
+ * WHAT THIS CANNOT ANSWER, AND DOES NOT PRETEND TO
+ *
+ * "Pending deliveries — orders PAID but not yet delivered". There is no
+ * payment on `supplier_orders`: no paid flag, no paid_at, no amount
+ * received. What is returned is every accepted order that has not been
+ * delivered, which is the closest honest answer, and the field is named for
+ * what it actually counts rather than for what was asked.
+ */
+async function supplierPartnerDashboard(sb, partnerId, visible) {
+  const orders = await sb
+    .from('supplier_orders')
+    .select('id, farmer_id, cooperative_id, status, total_amount, placed_at, created_at, delivered_at, expected_date')
+    .eq('partner_id', partnerId)
+    .limit(10000);
+  if (orders.error) throw orders.error;
+  const orderRows = orders.data || [];
+
+  // A sale is an order that was actually placed and not called off.
+  const SOLD = new Set(['placed', 'confirmed', 'dispatched', 'delivered']);
+  // Accepted and not yet in the farmer's hands. See the note above: this is
+  // NOT "paid and undelivered", because payment is not recorded anywhere.
+  const AWAITING = new Set(['placed', 'confirmed', 'dispatched']);
+
+  const sold = orderRows.filter((o) => SOLD.has(o.status));
+  const soldIds = sold.map((o) => o.id);
+
+  /*
+    The line items behind those orders. `supplier_order_items` has no
+    partner_id — it hangs off the order — so the ids are collected first and
+    read in chunks. One `.in()` carrying every order id overflows the
+    PostgREST request URL on a real book, and that failure is silent: the
+    chart comes back empty and looks like a supplier who has sold nothing.
+  */
+  const items = [];
+  for (const group of chunk(soldIds)) {
+    if (!group.length) continue;
+    const res = await sb
+      .from('supplier_order_items')
+      .select('order_id, product_id, name_at_order, quantity, unit_price, line_total, supplier_products(name, category, unit)')
+      .in('order_id', group)
+      .limit(10000);
+    if (res.error) throw res.error;
+    items.push(...(res.data || []));
+  }
+
+  /*
+    Where the buyers are and what they grow. An order names a farmer or a
+    cooperative, and neither carries a state or a crop, so both are read
+    here — in chunks, for the same reason as above.
+  */
+  const farmerIds = [...new Set(sold.map((o) => o.farmer_id).filter(Boolean))];
+  const coopIds = [...new Set(sold.map((o) => o.cooperative_id).filter(Boolean))];
+  const farmerById = new Map();
+  const coopById = new Map();
+
+  for (const group of chunk(farmerIds)) {
+    if (!group.length) continue;
+    const res = await sb
+      .from('farmers')
+      .select('id, state, farm_profiles(crop_type, is_primary)')
+      .in('id', group)
+      .limit(10000);
+    if (res.error) throw res.error;
+    for (const f of res.data || []) farmerById.set(f.id, f);
+  }
+  for (const group of chunk(coopIds)) {
+    if (!group.length) continue;
+    const res = await sb.from('cooperatives').select('id, state').in('id', group).limit(10000);
+    if (res.error) throw res.error;
+    for (const c of res.data || []) coopById.set(c.id, c);
+  }
+
+  /** The crop a farmer is primarily on, for "what do maize farmers buy". */
+  const cropOf = (farmer) => {
+    const profiles = Array.isArray(farmer?.farm_profiles) ? farmer.farm_profiles : [];
+    const primary = profiles.find((p) => p.is_primary) || profiles[0];
+    return primary?.crop_type || null;
+  };
+
+  const money = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const add = (map, key, value, qty = 0) => {
+    const row = map.get(key) || { value: 0, quantity: 0, orders: 0 };
+    row.value += value;
+    row.quantity += qty;
+    row.orders += 1;
+    map.set(key, row);
+  };
+
+  const farmersReached = new Set();
+  const cooperativesReached = new Set();
+  const seasonsByFarmer = new Map();
+  const byState = new Map();
+  const byCrop = new Map();
+  const byStatus = { draft: 0, placed: 0, confirmed: 0, dispatched: 0, delivered: 0, cancelled: 0 };
+
+  let salesValue = 0;
+  let awaitingDelivery = 0;
+  let deliveredCount = 0;
+  let overdueDelivery = 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const thisSeason = seasonOf(new Date().toISOString());
+  let ordersThisSeason = 0;
+
+  for (const o of orderRows) {
+    if (byStatus[o.status] !== undefined) byStatus[o.status] += 1;
+    if (AWAITING.has(o.status)) {
+      awaitingDelivery += 1;
+      // Promised by a date that has gone. The supplier's actual headache.
+      if (o.expected_date && o.expected_date < today) overdueDelivery += 1;
+    }
+    if (o.status === 'delivered') deliveredCount += 1;
+    if (!SOLD.has(o.status)) continue;
+
+    const amount = money(o.total_amount);
+    salesValue += amount;
+
+    const season = seasonOf(o.placed_at || o.created_at);
+    if (season && season === thisSeason) ordersThisSeason += 1;
+
+    if (o.farmer_id) {
+      farmersReached.add(o.farmer_id);
+      if (season) {
+        const seen = seasonsByFarmer.get(o.farmer_id) || new Set();
+        seen.add(season);
+        seasonsByFarmer.set(o.farmer_id, seen);
+      }
+    }
+    if (o.cooperative_id) cooperativesReached.add(o.cooperative_id);
+
+    const state = o.farmer_id
+      ? farmerById.get(o.farmer_id)?.state
+      : coopById.get(o.cooperative_id)?.state;
+    add(byState, state || 'Not recorded', amount);
+
+    const crop = o.farmer_id ? cropOf(farmerById.get(o.farmer_id)) : null;
+    add(byCrop, crop || 'Not recorded', amount);
+  }
+
+  /*
+    A repeat buyer bought in one season and came back in another. Counting
+    "more than one order" instead would call somebody who ordered twice in
+    the same week a returning customer, which is not what the figure is for.
+  */
+  let repeatBuyers = 0;
+  for (const seasons of seasonsByFarmer.values()) if (seasons.size > 1) repeatBuyers += 1;
+
+  const byProduct = new Map();
+  const byCategory = new Map();
+  for (const it of items) {
+    const value = money(it.line_total) || money(it.quantity) * money(it.unit_price);
+    const qty = money(it.quantity);
+    const product = Array.isArray(it.supplier_products) ? it.supplier_products[0] : it.supplier_products;
+    // `name_at_order` is what the product was called when it was sold, and
+    // it is the right label: a product renamed last month must not rewrite
+    // the history of what was bought under the old name.
+    add(byProduct, it.name_at_order || product?.name || 'Unnamed product', value, qty);
+    add(byCategory, product?.category || 'other', value, qty);
+  }
+
+  const rank = (map, limit) =>
+    [...map.entries()]
+      .map(([label, v]) => ({ label, value: Math.round(v.value * 100) / 100, quantity: Math.round(v.quantity * 100) / 100, orders: v.orders }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, limit);
+
+  const products = rank(byProduct, 8);
+
+  return {
+    kind: 'supplier',
+    reach: {
+      farmersReached: farmersReached.size,
+      cooperativesReached: cooperativesReached.size,
+      // How many they COULD sell to: everything Heabron has released.
+      farmersReachable: visible?.farmerIds?.size ?? 0,
+      repeatBuyers,
+    },
+    sales: {
+      totalOrders: sold.length,
+      ordersThisSeason,
+      season: thisSeason,
+      salesValue: Math.round(salesValue * 100) / 100,
+      deliveredCount,
+      // Named for what it counts. Payment is not recorded on an order.
+      awaitingDelivery,
+      overdueDelivery,
+      topProduct: products[0] || null,
+      byStatus,
+    },
+    charts: {
+      byProduct: products,
+      byCategory: rank(byCategory, 8),
+      byState: rank(byState, 8),
+      byCrop: rank(byCrop, 8),
+    },
+  };
+}
+
 async function partnerDashboard(req, res) {
   const sb = supabaseAdmin();
   const partnerId = req.user.partnerId;
@@ -437,11 +677,16 @@ async function partnerDashboard(req, res) {
 
     `kind` tells the portal which dashboard it is looking at. Only insurance
     branches today; supplier and processor still fall through to the lending
-    view, which is wrong for them in exactly the same way and is noted in
+    view, which is wrong for it in exactly the same way and is noted in
     the handover rather than guessed at here.
   */
-  if (req.user.orgType === 'insurance') {
-    const book = await insurancePartnerDashboard(sb, partnerId);
+  const forOrgType = {
+    insurance: () => insurancePartnerDashboard(sb, partnerId),
+    supplier: () => supplierPartnerDashboard(sb, partnerId, visible),
+  }[req.user.orgType];
+
+  if (forOrgType) {
+    const book = await forOrgType();
     return ok(res, {
       ...book,
       totals: {
@@ -862,6 +1107,8 @@ module.exports = {
   // what feeds it are the figures an underwriter is judged on, so the
   // shaping is tested directly.
   insurancePartnerDashboard,
+  supplierPartnerDashboard,
+  seasonOf,
   YOUTH_MIN_AGE,
   YOUTH_MAX_AGE,
   adminDashboard,

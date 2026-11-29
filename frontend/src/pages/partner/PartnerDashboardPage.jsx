@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, MetricCard, Skeleton } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { orgRoleCan } from '@/lib/brand';
-import { formatNaira, formatNumber, formatScore } from '@/lib/utils';
+import { formatNaira, formatNumber, formatScore, humanize } from '@/lib/utils';
 
 /**
  * What a partner organisation opens first.
@@ -115,20 +115,23 @@ export default function PartnerDashboardPage() {
 
   // The server names the book. Falling back to lending keeps every existing
   // partner on the screen they have always had if the field is ever absent.
-  const isInsurance = data?.kind === 'insurance';
+  const kind = data?.kind || 'lending';
 
   return (
     <>
       <PageHeader
         title={partner?.organizationName || 'Dashboard'}
         description={
-          isInsurance
-            ? 'Your cover on Heabron farmers, and how the book is performing.'
-            : 'What is waiting on you, and how the book is performing.'
+          {
+            insurance: 'Your cover on Heabron farmers, and how the book is performing.',
+            supplier: 'What you are selling to Heabron farmers, and what is still to reach them.',
+          }[kind] || 'What is waiting on you, and how the book is performing.'
         }
         actions={
-          isInsurance ? (
+          kind === 'insurance' ? (
             <Button onClick={() => navigate('/partner/claims')}>Review claims</Button>
+          ) : kind === 'supplier' ? (
+            <Button onClick={() => navigate('/partner/orders')}>Open orders</Button>
           ) : (
             <Button onClick={() => navigate('/partner/financing')}>Review applications</Button>
           )
@@ -142,8 +145,10 @@ export default function PartnerDashboardPage() {
         </p>
       )}
 
-      {isInsurance ? (
+      {kind === 'insurance' ? (
         <InsuranceBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
+      ) : kind === 'supplier' ? (
+        <SupplierBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
       ) : (
         <LendingBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
       )}
@@ -360,6 +365,187 @@ function InsuranceBook({ data, isLoading, navigate, totals }) {
               the amount claimed was used instead. The loss ratio may be overstated.
             </p>
           )}
+        </Card>
+      </div>
+
+      <p className="mt-4 text-meta text-slate-500">
+        {formatNumber(totals.farmersVisible || 0)} farmers and{' '}
+        {formatNumber(totals.cooperativesVisible || 0)} cooperatives have been released to your
+        organisation.
+      </p>
+    </>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════ supplier ══ */
+
+/**
+ * A horizontal ranking, which is what "which product is moving" wants.
+ *
+ * A bar chart library for six rows would be a dependency and a render pass
+ * to draw six divs. The bar is proportional to the largest row, the figure
+ * sits beside it, and it reads in a print-out.
+ */
+function RankedBars({ rows, empty, unit }) {
+  if (!rows?.length) return <p className="py-8 text-center text-base text-slate-500">{empty}</p>;
+  const max = Math.max(...rows.map((r) => Number(r.value) || 0), 1);
+  return (
+    <ul className="mt-4 space-y-3">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-base text-ink" title={r.label}>
+              {humanize(r.label)}
+            </span>
+            <span className="shrink-0 text-base font-medium tabular text-ink">
+              {formatNaira(r.value)}
+              {unit && r.quantity > 0 && (
+                <span className="ml-1.5 text-meta font-normal text-slate-500">
+                  {formatNumber(r.quantity)} {unit}
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="mt-1 h-2 w-full overflow-hidden rounded-sm bg-slate-100">
+            <span
+              className="block h-full rounded-sm bg-forest-500"
+              style={{ width: `${Math.max(2, ((Number(r.value) || 0) / max) * 100)}%` }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The input supplier's book: what they have sold, to whom, and what has
+ * not reached the farm yet.
+ */
+function SupplierBook({ data, isLoading, navigate, totals }) {
+  const reach = data?.reach || {};
+  const sales = data?.sales || {};
+  const charts = data?.charts || {};
+
+  const awaiting = Number(sales.awaitingDelivery || 0);
+  const overdue = Number(sales.overdueDelivery || 0);
+  const top = sales.topProduct;
+
+  return (
+    <>
+      {/* What is not yet in a farmer's hands. */}
+      {!isLoading && awaiting > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/partner/orders')}
+          className="card card-pad mb-5 flex w-full items-baseline gap-3 border-amber-300 bg-amber-50 text-left transition-colors hover:border-amber-400"
+        >
+          <span className="text-figure font-semibold tabular text-ink">{awaiting}</span>
+          <span>
+            <span className="block text-base font-medium text-ink">
+              order{awaiting === 1 ? '' : 's'} accepted and not yet delivered
+            </span>
+            <span className="block text-meta text-slate-600">
+              {overdue > 0
+                ? `${overdue} past the delivery date you gave the farmer.`
+                : 'None past their delivery date yet.'}
+            </span>
+          </span>
+        </button>
+      )}
+
+      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-3">
+        {isLoading ? (
+          Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)
+        ) : (
+          <>
+            <MetricCard
+              label="Total farmers reached"
+              value={formatNumber(reach.farmersReached ?? 0)}
+              sub={`${formatNumber(reach.farmersReachable ?? 0)} released to you in total`}
+              to="/partner/farmers"
+            />
+            <MetricCard
+              label="Total orders"
+              value={formatNumber(sales.totalOrders ?? 0)}
+              sub={
+                sales.season
+                  ? `${formatNumber(sales.ordersThisSeason ?? 0)} this season (${sales.season})`
+                  : 'Placed, not counting drafts'
+              }
+              to="/partner/orders"
+            />
+            <MetricCard
+              label="Total sales value"
+              value={formatNaira(sales.salesValue ?? 0)}
+              sub={`${formatNumber(sales.deliveredCount ?? 0)} delivered`}
+              to="/partner/orders"
+            />
+            {/*
+              Heabron asked for "paid but not yet delivered". An order
+              carries no payment — no paid flag, no amount received — so
+              this counts every accepted order still to reach the farm, and
+              says so rather than implying a payment we have not recorded.
+            */}
+            <MetricCard
+              label="Pending deliveries"
+              tone={overdue > 0 ? 'alert' : 'default'}
+              value={formatNumber(awaiting)}
+              sub={overdue > 0 ? `${formatNumber(overdue)} past their delivery date` : 'Accepted, not yet delivered'}
+              to="/partner/orders"
+            />
+            <MetricCard
+              label="Top selling product"
+              value={top ? humanize(top.label) : '—'}
+              sub={top ? `${formatNaira(top.value)} across ${formatNumber(top.orders)} order${top.orders === 1 ? '' : 's'}` : 'Nothing sold yet'}
+              to="/partner/catalogue"
+            />
+            {/*
+              A repeat buyer came back in a LATER season. Two orders in one
+              week is one buying decision, not loyalty.
+            */}
+            <MetricCard
+              label="Repeat buyers"
+              value={formatNumber(reach.repeatBuyers ?? 0)}
+              sub="Bought again in a later season"
+              to="/partner/orders"
+            />
+          </>
+        )}
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">What is selling</h2>
+            <Button variant="ghost" onClick={() => navigate('/partner/catalogue')}>
+              Catalogue
+            </Button>
+          </div>
+          <RankedBars rows={charts.byProduct} unit="sold" empty="No orders yet, so nothing to rank." />
+
+          <div className="mt-6 border-t border-slate-100 pt-4">
+            <h3 className="text-base font-semibold text-ink">By category</h3>
+            <RankedBars rows={charts.byCategory} empty="No orders yet." />
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Where it is going</h2>
+            <Button variant="ghost" onClick={() => navigate('/partner/orders')}>
+              Orders
+            </Button>
+          </div>
+          <RankedBars rows={charts.byState} empty="No orders yet, so nowhere to show." />
+
+          <div className="mt-6 border-t border-slate-100 pt-4">
+            <h3 className="text-base font-semibold text-ink">By the crop the buyer grows</h3>
+            <p className="text-meta text-slate-500">
+              What maize farmers buy, what rice farmers buy — so you can stock for it.
+            </p>
+            <RankedBars rows={charts.byCrop} empty="No orders yet." />
+          </div>
         </Card>
       </div>
 

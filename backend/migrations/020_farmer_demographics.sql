@@ -1,3 +1,4 @@
+
 -- 020_farmer_demographics.sql
 --
 -- YOUTH / ADULT x MALE / FEMALE, FOR THE ADMIN DASHBOARD
@@ -32,18 +33,18 @@
 --
 -- Four age buckets, not two, and three genders, not two. A farmer with no
 -- date of birth, a farmer recorded as under 18, and a farmer whose gender was
--- never captured are all real rows in this table, and if they are dropped the
--- four headline numbers do not add up to the farmer count on the same screen.
--- Somebody will notice that and stop trusting the dashboard. They are
--- counted and reported, so the parts always sum to the whole, and
+-- never captured are all real rows in this table, and if they are dropped
+-- the four headline numbers do not add up to the farmer count on the same
+-- screen. Somebody will notice that and stop trusting the dashboard. They
+-- are counted and reported, so the parts always sum to the whole, and
 -- `missingData` gives the data-quality queue something to work from.
 
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.admin_farmer_demographics()
 RETURNS TABLE (
-  age_band    TEXT,
-  gender      TEXT,
+  age_band     TEXT,
+  gender       TEXT,
   farmer_count BIGINT
 )
 LANGUAGE sql
@@ -52,21 +53,37 @@ AS $$
   SELECT
     CASE
       WHEN f.date_of_birth IS NULL THEN 'unknown'
+
       -- A date of birth in the future, or one implying an age over 120, is a
       -- typo (2095 for 1995, say). Counting it as an adult would bury it;
       -- 'unknown' puts it where the data-quality queue looks.
       WHEN f.date_of_birth > CURRENT_DATE THEN 'unknown'
       WHEN f.date_of_birth < CURRENT_DATE - INTERVAL '120 years' THEN 'unknown'
-      WHEN date_part('year', AGE(CURRENT_DATE, f.date_of_birth)) < 18 THEN 'minor'
-      WHEN date_part('year', AGE(CURRENT_DATE, f.date_of_birth)) <= 35 THEN 'youth'
+
+      WHEN date_part('year', AGE(CURRENT_DATE, f.date_of_birth)) < 18
+        THEN 'minor'
+
+      WHEN date_part('year', AGE(CURRENT_DATE, f.date_of_birth)) <= 35
+        THEN 'youth'
+
       ELSE 'adult'
     END AS age_band,
+
+    -- Cast ENUM to TEXT before COALESCE.
+    -- This prevents PostgreSQL error 22P02 when the gender enum
+    -- does not contain an empty-string value.
     CASE
-      WHEN LOWER(BTRIM(COALESCE(f.gender, ''))) = 'male'   THEN 'male'
-      WHEN LOWER(BTRIM(COALESCE(f.gender, ''))) = 'female' THEN 'female'
+      WHEN LOWER(BTRIM(COALESCE(f.gender::TEXT, ''))) = 'male'
+        THEN 'male'
+
+      WHEN LOWER(BTRIM(COALESCE(f.gender::TEXT, ''))) = 'female'
+        THEN 'female'
+
       ELSE 'unknown'
     END AS gender,
+
     COUNT(*)::BIGINT AS farmer_count
+
   FROM public.farmers f
   GROUP BY 1, 2;
 $$;

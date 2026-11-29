@@ -57,7 +57,13 @@ export default function ChangePasswordPage() {
     <div className="min-h-screen flex items-center justify-center px-6 py-10 bg-bone">
       <div className="w-full max-w-md">
         <div className="flex items-center gap-3 mb-8">
-          <img src={BRAND.logoUrl} alt={BRAND.name} className="size-10" />
+          {/* Sized by height like the sign-in lockup; a square box crops a
+              wordmark that is wider than it is tall. */}
+          <img
+            src={BRAND.logoUrl}
+            alt={BRAND.name}
+            className="h-11 w-auto max-w-[140px] object-contain object-left"
+          />
           <p className="font-display text-base font-semibold">{BRAND.shortName}</p>
         </div>
         <div className="card card-pad">

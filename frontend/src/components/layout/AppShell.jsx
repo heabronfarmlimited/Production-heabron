@@ -84,11 +84,22 @@ function BrandMark({ src, name }) {
     );
   }
 
+  /*
+   * Sized by HEIGHT, not forced into a square.
+   *
+   * `size-9` fitted a wordmark to a 36pt square, so a logo wider than it
+   * is tall came out a fraction of that and unreadable. Partner logos are
+   * arbitrary shapes — some square, some wide lockups — so the height is
+   * fixed and the width follows the artwork, capped so a very wide one
+   * cannot push the organisation's name out of the sidebar.
+   *
+   * The initials fallback above stays square: that one IS a tile.
+   */
   return (
     <img
       src={src}
       alt=""
-      className="size-9 shrink-0 rounded-md object-contain"
+      className="h-9 w-auto max-w-[120px] shrink-0 rounded-md object-contain object-left"
       onError={() => setFailed(true)}
     />
   );

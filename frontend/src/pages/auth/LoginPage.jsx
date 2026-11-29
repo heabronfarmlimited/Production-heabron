@@ -54,9 +54,46 @@ export function AuthLayout({ children }) {
 }
 
 export function BrandMark() {
+  const [logoFailed, setLogoFailed] = useState(false);
+
   return (
-    <div className="flex items-center gap-2.5 mb-8">
-      <img src={BRAND.logoUrl} alt={BRAND.name} className="size-9 object-contain" />
+    /*
+      The logo, at a size you can actually read.
+
+      It was `size-9 object-contain` — a 36x36 SQUARE box. The Heabron mark
+      is wider than it is tall, so `object-contain` fitted it to the 36pt
+      WIDTH and left the height at whatever the aspect ratio gave, which is
+      why it rendered as a thumbnail with illegible lettering next to
+      18pt type.
+
+      `h-11 w-auto` sizes it by height and lets the width follow the
+      artwork, so the mark is as tall as the two lines of text beside it
+      and the lockup reads as one thing. `max-w-[140px]` is a guard rather
+      than a layout: if someone swaps BRAND.logoUrl for a very wide
+      wordmark, it shrinks to fit instead of pushing the text off the card.
+    */
+    <div className="mb-8 flex items-center gap-3">
+      {/*
+        An empty alt, and a fallback.
+
+        The alt was the brand name, which a screen reader then read out
+        immediately before the same words in the heading beside it. The
+        image is decorative here because the name is already text.
+
+        `onError` hides it rather than leaving a broken-image glyph on the
+        sign-in page. The logo is served from a third-party image host, so
+        this is not hypothetical: if that host is slow, blocked on a
+        corporate network or down, the first thing anyone sees of this
+        product should still be the product name, not a broken icon.
+      */}
+      {!logoFailed && (
+        <img
+          src={BRAND.logoUrl}
+          alt=""
+          className="h-11 w-auto max-w-[140px] object-contain object-left"
+          onError={() => setLogoFailed(true)}
+        />
+      )}
       <div>
         <p className="text-lead font-semibold leading-none text-ink">CoopScore</p>
         <p className="text-meta text-slate-500 mt-0.5">by Heabron</p>

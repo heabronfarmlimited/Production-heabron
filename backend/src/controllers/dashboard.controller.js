@@ -94,6 +94,74 @@ async function agentDashboard(req, res) {
   });
 }
 
+/**
+ * The youth ceiling, in years, inclusive.
+ *
+ * Must match `admin_farmer_demographics()` in migration 020. Reported to the
+ * client so the dashboard can label the band from the server rather than
+ * printing "18-35" in the UI and drifting from what is actually counted.
+ */
+const YOUTH_MAX_AGE = 35;
+const YOUTH_MIN_AGE = 18;
+
+/**
+ * Farmer counts by age band and gender, for the admin dashboard.
+ *
+ * One grouped scan in the database rather than paging every farmer row into
+ * Node to count them — the mistake the money totals on this same dashboard
+ * made once, where the figure was the sum of the first 1000 rows and then
+ * stopped moving.
+ *
+ * Returns null rather than throwing when the function is not there yet. A
+ * dashboard that 500s because one card's migration has not been run is worse
+ * than a dashboard with one card missing, and this deploys ahead of the
+ * migration by design.
+ */
+async function farmerDemographics(sb) {
+  const { data, error } = await sb.rpc('admin_farmer_demographics');
+  if (error) {
+    logger.warn({ err: error.message }, 'farmer demographics unavailable (migration 020 not run?)');
+    return null;
+  }
+
+  const empty = () => ({ male: 0, female: 0, unknown: 0, total: 0 });
+  const out = {
+    youth: empty(),
+    adult: empty(),
+    minor: empty(),
+    unknown: empty(),
+  };
+
+  for (const row of data || []) {
+    const band = out[row.age_band];
+    if (!band) continue;
+    const n = Number(row.farmer_count) || 0;
+    const gender = ['male', 'female'].includes(row.gender) ? row.gender : 'unknown';
+    band[gender] += n;
+    band.total += n;
+  }
+
+  const total = Object.values(out).reduce((sum, b) => sum + b.total, 0);
+
+  return {
+    ...out,
+    total,
+    /*
+     * What is NOT known, stated rather than hidden.
+     *
+     * The four headline numbers have to add up to the farmer count on the
+     * same screen. If a farmer with no date of birth simply vanished from
+     * this card, somebody would eventually add the four figures, find they
+     * are short, and stop believing the dashboard.
+     */
+    missingData: {
+      age: out.unknown.total,
+      gender: out.youth.unknown + out.adult.unknown + out.minor.unknown + out.unknown.unknown,
+    },
+    band: { youthMinAge: YOUTH_MIN_AGE, youthMaxAge: YOUTH_MAX_AGE },
+  };
+}
+
 async function adminDashboard(req, res) {
   const sb = supabaseAdmin();
 
@@ -139,6 +207,7 @@ async function adminDashboard(req, res) {
     if (r.error) throw r.error;
   }
   if (disbursedSum.error) throw disbursedSum.error;
+  const demographics = await farmerDemographics(sb);
   if (repaidSum.error) throw repaidSum.error;
   if (disbursedSum.truncated || repaidSum.truncated) {
     logger.warn('admin dashboard money totals hit the paging cap — figures are a lower bound');
@@ -184,6 +253,10 @@ async function adminDashboard(req, res) {
       duplicateFlags: openDuplicates.count || 0,
       dataRequests: pendingDataRequests.count || 0,
     },
+    // Youth / adult x male / female, from date_of_birth. Null when
+    // migration 020 has not been run, so the card hides rather than the
+    // whole dashboard failing.
+    demographics,
     // NEW — real money-flow snapshot
     money: {
       loanValueInFlight: totalDisbursed,

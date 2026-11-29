@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft, AlertTriangle, Download, MapPin, Sprout,
-  CheckCircle2, Clock, Wallet, ChevronRight,
+  ArrowLeft, AlertTriangle, Download, MapPin, MapPinOff, Sprout,
+  CheckCircle2, Circle, Clock, Wallet, ChevronRight,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, MetricCard, TierPill, Skeleton, StatusPill } from '@/components/ui/Card';
+import { Card, Code, MetricCard, TierPill, Skeleton, StatusPill } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { FarmMap } from '@/components/ui/FarmMap';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
@@ -116,7 +116,52 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
   const totalRepaid = sumAmounts(repayments, 'amount_paid');
   const repaymentRate = totalDisbursed > 0 ? Math.round((totalRepaid / totalDisbursed) * 100) : null;
 
-  const [tab, setTab] = useState('cycles');
+  const productions = Array.isArray(report?.seasonalProductions) ? report.seasonalProductions : [];
+  const marketRecords = Array.isArray(report?.marketAccess) ? report.marketAccess : [];
+  const notes = Array.isArray(report?.fieldNotes) ? report.fieldNotes : [];
+
+  /*
+    SCORED, OR SIMPLY NOT ASSESSED YET?
+
+    A farmer with no recorded season and no financing scores 0, and 0 falls
+    into Grade D — so a record created yesterday was opening with the worst
+    grade in the system and a red "At-Risk" banner, from no evidence at all.
+    The server now says which of the two this is; the fallback repeats the
+    same reasoning from the rows in hand, so the page is right on a deploy
+    where the API is a version behind.
+  */
+  const unscored = report?.scoreStatus
+    ? report.scoreStatus === 'unscored'
+    : score.final_credit_score == null || (productions.length === 0 && loans.length === 0);
+
+  // The matching flag is dropped for the same reason. Filtered rather than
+  // trusted blindly: this page is also rendered against the older response.
+  const riskFlags = (Array.isArray(report?.riskFlags) ? report.riskFlags : [])
+    .filter((r) => !(unscored && r.type === 'low_tier'));
+
+  /*
+    THE TABS CARRY THEIR OWN COUNTS, AND THE PAGE OPENS ON ONE THAT HAS DATA.
+
+    Four tabs that all said "nothing yet" was most of what this screen showed
+    for a farmer early in their first season: the reviewer had to click each
+    one to discover there was nothing behind any of them. The count is on the
+    label, so where the evidence is can be read without clicking, and the
+    first tab holding something is the one that opens.
+  */
+  const tabs = useMemo(() => [
+    { key: 'cycles', label: 'Financing cycles', count: loans.length },
+    { key: 'yield', label: 'Yield history', count: productions.length },
+    { key: 'market', label: 'Market access', count: marketRecords.length },
+    { key: 'notes', label: 'Field notes', count: notes.length },
+  ], [loans.length, productions.length, marketRecords.length, notes.length]);
+
+  const noActivity = tabs.every((t) => t.count === 0);
+  const [chosenTab, setChosenTab] = useState(null);
+  const tab = chosenTab ?? (tabs.find((t) => t.count > 0)?.key || 'cycles');
+
+  const place = placeLabel(f.lga, f.state);
+  const coordsOffshore = isOutsideNigeria(farm?.gps_lat, farm?.gps_lng);
+  const verifiedSeasons = productions.filter((p) => p.verification_status === 'verified').length;
 
   return (
     <>
@@ -125,81 +170,145 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
       </button>
 
       {/*
-        The farmer's public ID leads the description.
+        The heading says who and where; the identity card below owns the ID.
 
-        This page is the one a lender exports and quotes back to Heabron,
-        and it is where the review found "a shortened system hash" standing
-        in for an ID. `FM-OY-000317-1` is the farmer everywhere — app,
-        portal, consent form, export — so it belongs above the cooperative
-        and the location, which are context.
+        The public ID used to lead this description AND sit under the avatar
+        forty pixels further down, alongside the name in both places — two
+        lines saying the same three things. The ID belongs with the photo,
+        which is the part of the page a reader treats as the identity card,
+        and `place` keeps the state from being printed twice over.
       */}
       <PageHeader
         title={f.full_name || 'Farmer'}
-        description={[f.public_id, f.cooperatives?.name || 'Independent', [f.lga, f.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+        description={[f.cooperatives?.name || 'Independent', place].filter(Boolean).join(' · ')}
         actions={<>{extraActions}<Button variant="secondary" className="no-print" onClick={() => window.print()}><Download className="size-4" /> Export PDF</Button></>}
       />
 
-      {(report?.riskFlags?.length || 0) > 0 && (
-        <Card padded className="bg-red-50 border-red-200 mb-6">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="size-5 text-red-600 mt-0.5" />
-            <div className="flex-1">
-              <p className="font-semibold text-red-900 mb-2">Risk indicators</p>
-              <ul className="space-y-1 text-sm text-red-800">
-                {report.riskFlags.map((r, i) => <li key={i}>• {r.message}</li>)}
-              </ul>
-            </div>
+      {/*
+        The flags run ALONGSIDE the heading rather than under it. As a stacked
+        list this was a full-width card holding one short sentence, with two
+        thirds of the row empty — the single emptiest thing on the page.
+      */}
+      {riskFlags.length > 0 && (
+        <Card padded className="mb-6 border-red-200 bg-red-50/70">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="inline-flex shrink-0 items-center gap-2 font-semibold text-red-900">
+              <AlertTriangle className="size-4 text-red-600" /> Needs attention
+            </p>
+            <ul className="flex flex-1 flex-wrap items-center gap-2 text-sm text-red-800">
+              {riskFlags.map((r, i) => (
+                <li key={r.type || i} className="rounded-full border border-red-200 bg-white/70 px-2.5 py-1">
+                  {r.message}
+                </li>
+              ))}
+            </ul>
           </div>
         </Card>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5">
-        {/* LEFT COLUMN — identity / farm / data quality */}
-        <div className="space-y-5">
-          <Card>
-            <div className="flex flex-col items-center text-center pb-4 border-b border-whisper/60">
-              {f.farmer_photo_url ? (
-                <img
-                  src={f.farmer_photo_url}
-                  alt={f.full_name}
-                  className="size-[70px] rounded-full object-cover border-[3px] border-forest-500"
-                  onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling.style.display = 'grid'; }}
-                />
-              ) : null}
-              <div
-                className="size-[70px] rounded-full bg-forest-50 border-[3px] border-forest-500 grid place-items-center text-forest-700 text-lead font-semibold"
-                style={{ display: f.farmer_photo_url ? 'none' : 'grid' }}
-              >
-                {initials(f.full_name)}
-              </div>
-              <h2 className="mt-3 font-semibold text-ink">{f.full_name}</h2>
-              {f.id && <p className="text-meta text-smoke font-mono">{f.id.slice(0, 8).toUpperCase()}</p>}
-              {tier && <span className="mt-2"><TierPill tier={tier} /></span>}
-            </div>
-            <dl className="text-sm divide-y divide-whisper/50">
-              <Row label="NIN verified" value={<VerifyMark ok={f.nin_verification_status === 'verified'} pending={f.nin_verification_status === 'pending'} />} />
-              {/* bvn_verification_status defaults to 'pending' for every
-                  farmer, so this row claimed "Pending" even when no BVN was
-                  ever collected. Show whether one is on file first. */}
-              <Row
-                label="BVN linked"
-                value={
-                  f.bvn
-                    ? <VerifyMark ok={f.bvn_verification_status === 'verified'} pending={f.bvn_verification_status === 'pending'} label="Linked" />
-                    : <span className="text-smoke">Not provided</span>
-                }
-              />
-              <Row label="Phone" value={maskPhone(f.phone)} />
-              <Row label="Gender" value={cap(f.gender)} />
-              <Row label="Age" value={ageFromDob(f.date_of_birth)} />
-              <Row label="State" value={f.state} />
-              <Row label="LGA" value={f.lga} />
-              <Row label="Cooperative" value={f.cooperatives?.name} />
-              <Row label="Member since" value={f.member_since ? formatDate(f.member_since) : '—'} />
-              <Row label="Seasons farmed" value={farm?.years_experience ? `${farm.years_experience} yrs` : '—'} />
-            </dl>
-          </Card>
+      {/*
+        IDENTITY ACROSS THE PAGE, NOT DOWN A 260px RAIL.
 
+        Ten facts stacked in a narrow left column made this record three
+        screens tall with the right-hand two thirds of every one of them
+        empty — which is most of what "it doesn't look matured, some part are
+        empty" was describing. The same ten facts read in four columns, the
+        page opens with who this farmer is, and nothing below has to carry
+        the width on its own.
+      */}
+      <Card className="mb-5">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
+          <div className="flex shrink-0 flex-col items-center gap-2 text-center sm:w-[200px]">
+            {f.farmer_photo_url ? (
+              <img
+                src={f.farmer_photo_url}
+                alt=""
+                className="size-[72px] rounded-full border-[3px] border-forest-500 object-cover"
+                onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextElementSibling.style.display = 'grid'; }}
+              />
+            ) : null}
+            <div
+              className="grid size-[72px] place-items-center rounded-full border-[3px] border-forest-500 bg-forest-50 text-lead font-semibold text-forest-700"
+              style={{ display: f.farmer_photo_url ? 'none' : 'grid' }}
+            >
+              {initials(f.full_name)}
+            </div>
+            {/*
+              The farmer's public ID — `FM-LA-000006-1`.
+
+              This line used to print the first eight characters of the row's
+              UUID, which is what the review called "a shortened system hash
+              standing in for an ID": meaningless to a farmer, unsayable over
+              the phone, and not the identifier on their consent form or in
+              the field app. `ID pending` covers the window between a record
+              syncing and the server allocating its number.
+            */}
+            {f.public_id
+              ? <Code value={f.public_id} />
+              : <span className="text-meta text-smoke">ID pending</span>}
+            {/* `tier` is suppressed where the farmer has not been assessed:
+                TierPill renders its own "Not yet scored" for a null tier,
+                rather than Grade D for an absence of evidence. */}
+            <TierPill tier={unscored ? null : tier} />
+          </div>
+
+          <dl className="grid flex-1 gap-x-6 gap-y-4 border-t border-whisper/60 pt-5 sm:grid-cols-2 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0 lg:grid-cols-3 xl:grid-cols-5">
+            <Fact label="Gender" value={cap(f.gender)} />
+            <Fact label="Age" value={ageFromDob(f.date_of_birth)} />
+            <Fact label="Phone" value={maskPhone(f.phone)} />
+            <Fact label="State" value={f.state} />
+            {/* The LGA is free text captured in the field, and agents
+                routinely type the state into it, so this read "Surulere
+                Lagos State" beside a State field already saying Lagos. */}
+            <Fact label="LGA" value={lgaLabel(f.lga, f.state)} />
+            <Fact label="Cooperative" value={f.cooperatives?.name || 'Independent'} />
+            <Fact label="Member since" value={f.member_since ? formatDate(f.member_since) : '—'} />
+            <Fact label="Seasons farmed" value={farm?.years_experience ? `${farm.years_experience} yrs` : '—'} />
+            <Fact label="NIN" value={<VerifyMark ok={f.nin_verification_status === 'verified'} pending={f.nin_verification_status === 'pending'} />} />
+            {/* bvn_verification_status defaults to 'pending' for every
+                farmer, so this said "Pending" even when no BVN was ever
+                collected. Show whether one is on file first. */}
+            <Fact
+              label="BVN"
+              value={
+                f.bvn
+                  ? <VerifyMark ok={f.bvn_verification_status === 'verified'} pending={f.bvn_verification_status === 'pending'} label="Linked" />
+                  : <span className="text-smoke">Not provided</span>
+              }
+            />
+          </dl>
+        </div>
+      </Card>
+
+      {/* THE ASSESSMENT — the three cards a lender reads first, across the
+          full width rather than squeezed into one half of it. */}
+      <div className="mb-5 grid gap-5 lg:grid-cols-3">
+        <CreditScoreCard score={score} unscored={unscored} trend={report?.trend} />
+        <FinancingSummaryCard
+          totalDisbursed={totalDisbursed}
+          totalRepaid={totalRepaid}
+          repaymentRate={repaymentRate}
+          cyclesCompleted={finishedLoans.length}
+          loanCount={loans.length}
+          score={score}
+        />
+        <VerificationCard
+          ninVerified={f.nin_verification_status === 'verified'}
+          boundaryWalked={!!farm?.gps_mapped && !coordsOffshore}
+          coordsOffshore={coordsOffshore}
+          verifiedSeasons={verifiedSeasons}
+          seasonCount={productions.length}
+          cycleCount={finishedLoans.length}
+          updatedAt={f.updated_at}
+        />
+      </div>
+
+      {/* THE EVIDENCE. minmax(0,1fr) rather than 1fr: the cycle and offtake
+          tables scroll horizontally, and a bare 1fr track is sized by its
+          content, so a wide table stretched the grid and pushed the whole
+          page sideways. */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="space-y-5">
           <Card>
             <h3 className="font-semibold text-ink mb-3 flex items-center gap-2"><Sprout className="size-4 text-forest-500" /> Farm details</h3>
             <dl className="text-sm divide-y divide-whisper/50">
@@ -208,17 +317,36 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
                 contradicted the production score printed beside it — the
                 score divides by the farmer's whole land.
               */}
+              {/*
+                `> 0`, not `!= null`. A farm recorded with no size sums to
+                zero, and "0.00 acres" printed next to "1 plot · GPS mapped"
+                asserts a farm of no land — which is a different claim from
+                "nobody has measured it yet", and the one a lender would take
+                at face value.
+              */}
               <Row
                 label="Total acreage"
                 value={
-                  landAcres != null
+                  landAcres > 0
                     ? `${formatScore(landAcres, 2)} acres${farms.length > 1 ? ` across ${farms.length} farms` : ''}`
-                    : '—'
+                    : farms.length > 0
+                      ? <span className="font-normal text-smoke">Not measured</span>
+                      : '—'
                 }
               />
               <Row label="Primary crop" value={cap(farm?.crop_type) || cap(f.cooperatives?.primary_crop)} />
               <Row label="Secondary crops" value={(farm?.secondary_crops || []).map(cap).join(', ') || '—'} />
-              <Row label="GPS mapped" value={<VerifyMark ok={!!farm?.gps_mapped} label="Mapped" />} />
+              {/* Not a plain tick when the coordinates land abroad: a green
+                  "Mapped" directly above a warning that the position is in
+                  another country is the page contradicting itself. */}
+              <Row
+                label="GPS mapped"
+                value={
+                  coordsOffshore
+                    ? <span className="inline-flex items-center gap-1 font-medium text-harvest-700"><MapPinOff className="size-3.5" /> Needs re-walking</span>
+                    : <VerifyMark ok={!!farm?.gps_mapped} label="Mapped" />
+                }
+              />
               <Row label="Plot count" value={farm?.plot_count ? `${farm.plot_count} plot${farm.plot_count > 1 ? 's' : ''}` : '—'} />
               {/* FIXED — printed the stored value verbatim, so
                   'hydromorphic_fadama' / 'rain_fed' leaked to the screen.
@@ -240,73 +368,103 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
                 was never walked when it was, and the mapped status is part of
                 what the verification score is built on.
               */}
-              {farm?.gps_lat && farm?.gps_lng ? (
-                <FarmMap lat={Number(farm.gps_lat)} lng={Number(farm.gps_lng)} label={[f.lga, f.state].filter(Boolean).join(', ')} />
+              {farm?.gps_lat && farm?.gps_lng && !coordsOffshore ? (
+                <FarmMap lat={Number(farm.gps_lat)} lng={Number(farm.gps_lng)} label={place} height={170} />
+              ) : coordsOffshore ? (
+                /*
+                  A FARM THAT PLOTS IN ANOTHER COUNTRY IS A FINDING, NOT A MAP.
+
+                  This record said "Surulere, Lagos" and drew a pin in Accra.
+                  The embed does what it is given, so a swapped pair or a
+                  handset that never got a fix produced a confident map of
+                  the wrong country under a verified address — the worst way
+                  for a credit file to be wrong, because it looks checked.
+                  Outside Nigeria the coordinates are shown as the suspect
+                  data they are and the reviewer is told to re-walk it.
+                */
+                <div className="grid min-h-[170px] place-items-center bg-harvest-50/60 p-4 text-center">
+                  <div>
+                    <MapPinOff className="mx-auto mb-1.5 size-5 text-harvest-600" />
+                    <p className="text-sm font-medium text-harvest-800">Recorded position is outside Nigeria</p>
+                    <p className="mt-0.5 text-meta text-smoke">
+                      {Number(farm.gps_lat).toFixed(5)}, {Number(farm.gps_lng).toFixed(5)}
+                      {place ? ` · recorded as ${place}` : ''}
+                    </p>
+                    <p className="mt-1 text-meta text-harvest-700">The boundary needs re-walking before this is used.</p>
+                  </div>
+                </div>
               ) : (
-                <div className="h-[140px] grid place-items-center text-center">
-                  <div className="text-smoke text-xs">
-                    <MapPin className="size-5 mx-auto mb-1 text-forest-400" />
+                <div className="grid min-h-[140px] place-items-center p-4 text-center">
+                  <div className="text-xs text-smoke">
+                    <MapPin className="mx-auto mb-1 size-5 text-forest-400" />
                     {farm?.gps_mapped
                       ? 'Boundary walked and verified — exact location withheld'
                       : 'Farm not yet GPS-mapped'}
-                    {f.lga && <div>{[f.lga, f.state].filter(Boolean).join(', ')}</div>}
+                    {place && <div className="mt-0.5">{place}</div>}
                   </div>
                 </div>
               )}
             </div>
           </Card>
 
-          <Card>
-            <h3 className="font-semibold text-ink mb-3">Data quality</h3>
-            <div className="flex flex-wrap gap-2">
-              <QualityChip ok={f.nin_verification_status === 'verified'} label="NIN verified" />
-              <QualityChip ok={!!farm?.gps_mapped} label="GPS mapped" />
-              <QualityChip ok={(Array.isArray(report?.seasonalProductions) ? report.seasonalProductions : []).some((p) => p.verification_status === 'verified')} label="Yield verified" />
-              <QualityChip ok={finishedLoans.length > 0} label={`${finishedLoans.length} cycles done`} />
-              <span className="pill-neutral text-meta">Updated: {formatDate(f.updated_at)}</span>
-            </div>
-          </Card>
         </div>
 
-        {/* RIGHT COLUMN — score + financing + tabs */}
         <div className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <CreditScoreCard score={score} />
-            <FinancingSummaryCard
-              totalDisbursed={totalDisbursed}
-              totalRepaid={totalRepaid}
-              repaymentRate={repaymentRate}
-              cyclesCompleted={finishedLoans.length}
-              score={score}
-            />
-          </div>
+          {/*
+            A RECORD WITH NO HISTORY SAYS SO ONCE.
 
-          <Card padded={false}>
-            <div className="flex border-b border-whisper/60 px-2 overflow-x-auto">
-              {[
-                ['cycles', 'Financing cycles'],
-                ['yield', 'Yield history'],
-                ['market', 'Market access'],
-                ['notes', 'Field notes'],
-              ].map(([key, label]) => (
-                <button type="button"
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className={`px-4 py-3 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
-                    tab === key ? 'border-forest-500 text-forest-700 font-semibold' : 'border-transparent text-smoke hover:text-ink'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="p-5">
-              {tab === 'cycles' && <CyclesTab loans={loans} repayments={repayments} />}
-              {tab === 'yield' && <YieldTab productions={Array.isArray(report?.seasonalProductions) ? report.seasonalProductions : []} />}
-              {tab === 'market' && <MarketTab records={Array.isArray(report?.marketAccess) ? report.marketAccess : []} />}
-              {tab === 'notes' && <NotesTab notes={Array.isArray(report?.fieldNotes) ? report.fieldNotes : []} />}
-            </div>
-          </Card>
+            Four tabs over four "nothing yet" messages was furniture standing
+            in for content, and it was most of this screen for a farmer in
+            their first season. With nothing behind any tab the strip is not
+            drawn at all and the panel says what is outstanding instead —
+            which is the actual answer to "why is this page empty".
+          */}
+          {noActivity ? (
+            <Card>
+              <h3 className="font-semibold text-ink">No activity on this record yet</h3>
+              <p className="mt-1 max-w-[62ch] text-sm text-slate-600">
+                The farmer is onboarded, but nothing has been captured against this record
+                yet. It stays unscored until a season or a financing cycle is recorded —
+                these are what a field agent adds next.
+              </p>
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                <OutstandingItem label="Seasonal production" hint="Crop, inputs and harvest for a season" />
+                <OutstandingItem label="Market access" hint="Who buys the produce, and at what price" />
+                <OutstandingItem label="Financing cycle" hint="Created when a request is approved and disbursed" />
+                <OutstandingItem label="Field notes" hint="Added by the field agent on a visit" />
+              </ul>
+            </Card>
+          ) : (
+            <Card padded={false}>
+              <div className="flex overflow-x-auto border-b border-whisper/60 px-2">
+                {tabs.map((t) => (
+                  <button type="button"
+                    key={t.key}
+                    onClick={() => setChosenTab(t.key)}
+                    aria-current={tab === t.key ? 'true' : undefined}
+                    className={`-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                      tab === t.key ? 'border-forest-500 font-semibold text-forest-700' : 'border-transparent text-smoke hover:text-ink'
+                    }`}
+                  >
+                    {t.label}
+                    {/* The count on the label, so an empty tab does not have
+                        to be opened to discover that it is empty. */}
+                    <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular ${
+                      t.count === 0 ? 'bg-bone text-slate-400' : tab === t.key ? 'bg-forest-100 text-forest-700' : 'bg-bone text-smoke'
+                    }`}>
+                      {t.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="p-5">
+                {tab === 'cycles' && <CyclesTab loans={loans} repayments={repayments} />}
+                {tab === 'yield' && <YieldTab productions={productions} />}
+                {tab === 'market' && <MarketTab records={marketRecords} />}
+                {tab === 'notes' && <NotesTab notes={notes} />}
+              </div>
+            </Card>
+          )}
         </div>
       </div>
     </>
@@ -314,15 +472,41 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
 }
 
 /* ---------- score card (Yield 60 / Repayment 40) ---------- */
-function CreditScoreCard({ score = {} }) {
+function CreditScoreCard({ score = {}, unscored = false, trend }) {
+  /*
+    THE SCORE'S OWN HISTORY, WHICH THE REPORT WAS ALREADY FETCHING.
+
+    `credit_score_history` comes back on every one of these responses and
+    nothing on the farmer's page drew it — the number was presented as though
+    it had always been what it is. Where the score came from matters more
+    than where it stands: 78 on the way up and 78 on the way down are two
+    different farmers. Non-numeric rows are dropped (a NULL final_score
+    produced a NaN that broke the whole line on the cooperative chart), and
+    one point is not a trend, so the line needs two.
+  */
+  const history = (Array.isArray(trend) ? trend : [])
+    .map((h, i) => ({ i, score: Number(h.final_score) }))
+    .filter((p) => Number.isFinite(p.score));
+  const showTrend = !unscored && history.length >= 2;
+  const movement = showTrend
+    ? Math.round((history[history.length - 1].score - history[0].score) * 10) / 10
+    : null;
+
   // FIXED — an unscored farmer has no credit_scores row at all, so this card
   // drew a confident "0 out of 100" ring. Distinguish "no score yet" from a
   // genuine zero.
-  const hasScore = score.final_credit_score != null && Number.isFinite(Number(score.final_credit_score));
+  //
+  // `unscored` extends that to the other half of the same problem: a farmer
+  // WITH a row, scored 0 off no evidence at all. The breakdown is withheld
+  // there too — three zeroes under a ring reads as a damning assessment, and
+  // nothing has been assessed.
+  const hasScore = !unscored
+    && score.final_credit_score != null
+    && Number.isFinite(Number(score.final_credit_score));
   const final = Number(score.final_credit_score || 0);
   const yieldPts = Number(score.production_score || 0);
   const repayPts = Number(score.repayment_score || 0);
-  const pct = Math.max(0, Math.min(final, 100));
+  const pct = hasScore ? Math.max(0, Math.min(final, 100)) : 0;
   const dash = 2 * Math.PI * 42;
   return (
     <Card>
@@ -331,34 +515,113 @@ function CreditScoreCard({ score = {} }) {
         <div className="relative size-[96px] shrink-0">
           <svg viewBox="0 0 100 100" className="size-full -rotate-90">
             <circle cx="50" cy="50" r="42" fill="none" stroke="#F0EDE6" strokeWidth="9" />
-            <circle cx="50" cy="50" r="42" fill="none" stroke="#2C6B47" strokeWidth="9" strokeLinecap="round"
-              strokeDasharray={dash} strokeDashoffset={dash - (dash * pct) / 100} />
+            {hasScore && (
+              <circle cx="50" cy="50" r="42" fill="none" stroke="#2C6B47" strokeWidth="9" strokeLinecap="round"
+                strokeDasharray={dash} strokeDashoffset={dash - (dash * pct) / 100} />
+            )}
           </svg>
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <div className="font-display text-2xl font-bold text-forest-700 leading-none">{hasScore ? final.toFixed(0) : '—'}</div>
+              <div className="font-display text-2xl font-bold leading-none text-forest-700">{hasScore ? final.toFixed(0) : '—'}</div>
               <div className="text-[9px] text-smoke">out of 100</div>
             </div>
           </div>
         </div>
-        <div className="flex-1 space-y-2.5">
-          <BreakdownRow label="Yield performance" value={yieldPts} max={60} />
-          <BreakdownRow label="Repayment" value={repayPts} max={40} />
-          <div className="grid grid-cols-3 gap-2 pt-1">
-            <MiniStat label="Rate /25" value={score.repayment_rate_score} />
-            <MiniStat label="Time /10" value={score.timeliness_score} />
-            <MiniStat label="Def /5" value={score.default_history_score} />
+
+        {hasScore ? (
+          <div className="flex-1 space-y-2.5">
+            <BreakdownRow label="Yield performance" value={yieldPts} max={60} />
+            <BreakdownRow label="Repayment" value={repayPts} max={40} />
+            {/* The repayment sub-scores, named. These read "Rate /25", "Time
+                /10", "Def /5" — abbreviations of a spec nobody looking at
+                this page has in front of them. */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <MiniStat label="On-time rate" value={score.repayment_rate_score} max={25} />
+              <MiniStat label="Timeliness" value={score.timeliness_score} max={10} />
+              <MiniStat label="Defaults" value={score.default_history_score} max={5} />
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-ink">Not yet scored</p>
+            <p className="mt-1 text-sm text-slate-600">
+              A score needs a recorded season or a financing cycle. Nothing has been
+              captured against this farmer yet, so no grade has been assigned.
+            </p>
+          </div>
+        )}
+      </div>
+      {hasScore && (
+        <p className="mt-3 text-sm font-semibold text-forest-700">
+          {tierLabel(score.credit_tier)}{score.is_first_cycle ? ' · First cycle' : ''}
+        </p>
+      )}
+
+      {showTrend && (
+        <div className="mt-3 border-t border-whisper/60 pt-3">
+          <div className="flex items-baseline justify-between">
+            <p className="text-meta text-smoke">Score over {history.length} calculations</p>
+            <p className={`text-meta font-semibold ${
+              movement > 0 ? 'text-forest-700' : movement < 0 ? 'text-red-700' : 'text-smoke'
+            }`}>
+              {movement > 0 ? '+' : ''}{movement} since first
+            </p>
+          </div>
+          <div className="mt-1.5 h-[54px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={history} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                {/* The axis is hidden but its domain is not 0-100: a score
+                    moving 72 -> 78 is invisible on a full-height axis, and
+                    the movement is the thing this line is here to show. */}
+                <YAxis hide domain={['dataMin - 4', 'dataMax + 4']} />
+                <XAxis dataKey="i" hide />
+                <Tooltip
+                  cursor={{ stroke: '#C9D4CD' }}
+                  formatter={(v) => [`${v}`, 'Score']}
+                  labelFormatter={(i) => `Calculation ${i + 1}`}
+                  contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #E4E7E5' }}
+                />
+                <Line type="monotone" dataKey="score" stroke="#2C6B47" strokeWidth={2} dot={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
         </div>
-      </div>
-      <p className="mt-3 text-sm font-semibold text-forest-700">
-        {hasScore ? tierLabel(score.credit_tier) : 'Not yet scored'}{score.is_first_cycle ? ' · First cycle' : ''}
-      </p>
+      )}
     </Card>
   );
 }
 
-function FinancingSummaryCard({ totalDisbursed, totalRepaid, repaymentRate, cyclesCompleted, score = {} }) {
+function FinancingSummaryCard({ totalDisbursed, totalRepaid, repaymentRate, cyclesCompleted, loanCount = 0, score = {} }) {
+  /*
+    A farmer who has never borrowed got four boxes reading ₦0, ₦0, — and 0.
+    Four zeroes is a statement about a farmer's repayment, and there is
+    nothing here to make a statement about: they have not borrowed. The card
+    says that once, in words, and the recommended limit — which is the one
+    figure that IS meaningful before a first loan — still shows if there is
+    one.
+  */
+  if (loanCount === 0) {
+    return (
+      <Card>
+        <p className="section-title mb-1">Financing summary</p>
+        <p className="mt-2 text-sm font-semibold text-ink">No financing yet</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Nothing has been disbursed to this farmer, so there is no repayment record to show.
+        </p>
+        {Number(score.recommended_loan_max || 0) > 0 && (
+          <div className="mt-3 rounded-xl border border-forest-100 bg-forest-50 p-3">
+            <p className="flex items-center gap-1.5 text-meta font-semibold text-forest-700">
+              <Wallet className="size-3.5" /> Recommended loan limit
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-forest-800">
+              {formatNaira(score.recommended_loan_min)} — {formatNaira(score.recommended_loan_max)}
+            </p>
+            {score.recommended_loan_reason && <p className="mt-0.5 text-meta text-smoke">{score.recommended_loan_reason}</p>}
+          </div>
+        )}
+      </Card>
+    );
+  }
   return (
     <Card>
       <p className="section-title mb-1">Financing summary</p>
@@ -379,6 +642,50 @@ function FinancingSummaryCard({ totalDisbursed, totalRepaid, repaymentRate, cycl
           {score.recommended_loan_reason && <p className="text-meta text-smoke mt-0.5">{score.recommended_loan_reason}</p>}
         </div>
       )}
+    </Card>
+  );
+}
+
+/**
+ * WHAT HAS BEEN VERIFIED, AND WHAT HAS NOT.
+ *
+ * This was five grey pills reading "NIN verified", "Yield verified", "0
+ * cycles done" — with no way to tell a claim from a label. Grey meant "not
+ * yet" and green meant "done", and nothing on the card said so, so a chip
+ * reading "Yield verified" on a farmer with no verified yield was indis-
+ * tinguishable from one on a farmer who had three. Each line now states its
+ * own answer in full, and the mark beside it only repeats what the words
+ * already say.
+ */
+function VerificationCard({
+  ninVerified, boundaryWalked, coordsOffshore,
+  verifiedSeasons = 0, seasonCount = 0, cycleCount = 0, updatedAt,
+}) {
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  return (
+    <Card>
+      <p className="section-title mb-3">Verification</p>
+      <ul className="space-y-2.5">
+        <QualityRow ok={ninVerified} done="Identity verified against NIN" todo="NIN not verified yet" />
+        <QualityRow
+          ok={boundaryWalked}
+          done="Farm boundary walked"
+          todo={coordsOffshore ? 'Boundary recorded outside Nigeria' : 'Boundary not walked yet'}
+        />
+        <QualityRow
+          ok={verifiedSeasons > 0}
+          done={`${plural(verifiedSeasons, 'season')} verified`}
+          todo={seasonCount > 0 ? `${plural(seasonCount, 'season')} awaiting verification` : 'No seasons recorded yet'}
+        />
+        <QualityRow
+          ok={cycleCount > 0}
+          done={`${plural(cycleCount, 'financing cycle')} on record`}
+          todo="No financing cycles yet"
+        />
+      </ul>
+      <p className="mt-3 border-t border-whisper/60 pt-2.5 text-meta text-smoke">
+        Record last updated {formatDate(updatedAt)}
+      </p>
     </Card>
   );
 }
@@ -578,6 +885,18 @@ function Row({ label, value }) {
     </div>
   );
 }
+/** One labelled fact in the identity banner: label above, value below. */
+function Fact({ label, value }) {
+  const empty = value === null || value === undefined || value === '' || value === '—';
+  return (
+    <div className="min-w-0">
+      <dt className="text-meta text-smoke">{label}</dt>
+      <dd className={`truncate text-sm font-medium ${empty ? 'text-slate-400' : 'text-ink'}`}>
+        {empty ? 'Not recorded' : value}
+      </dd>
+    </div>
+  );
+}
 function KV({ label, value, tone }) {
   return (
     <div className="flex justify-between">
@@ -586,13 +905,16 @@ function KV({ label, value, tone }) {
     </div>
   );
 }
-function MiniStat({ label, value }) {
+function MiniStat({ label, value, max }) {
   return (
-    <div className="rounded-lg bg-bone/70 py-1.5 text-center">
+    <div className="rounded-lg bg-bone/70 px-1 py-1.5 text-center">
       {/* FIXED — printed a hard "0" for a missing sub-score, which reads as a
           real zero rather than "no data". */}
-      <div className="font-semibold text-ink text-sm tabular">{formatScore(value, 0)}</div>
-      <div className="text-[10px] text-smoke">{label}</div>
+      <div className="text-sm font-semibold tabular text-ink">
+        {formatScore(value, 0)}
+        {max != null && value != null && <span className="font-normal text-smoke"> / {max}</span>}
+      </div>
+      <div className="text-[10px] leading-tight text-smoke">{label}</div>
     </div>
   );
 }
@@ -609,11 +931,31 @@ function VerifyMark({ ok, pending, label }) {
   if (pending) return <span className="text-harvest-700 inline-flex items-center gap-1"><Clock className="size-3.5" /> Pending</span>;
   return <span className="text-smoke">—</span>;
 }
-function QualityChip({ ok, label }) {
+/**
+ * One verification fact, stating its own answer.
+ *
+ * The mark is never the only carrier of the outcome: `done` and `todo` are
+ * different sentences, so the row is unambiguous in a print-out, in greyscale
+ * and to someone who does not see the two colours apart.
+ */
+function QualityRow({ ok, done, todo }) {
   return (
-    <span className={`text-meta px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${ok ? 'bg-forest-50 text-forest-700' : 'bg-bone text-smoke'}`}>
-      {ok && <CheckCircle2 className="size-3" />} {label}
-    </span>
+    <li className="flex items-start gap-2 text-sm">
+      {ok
+        ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-forest-600" />
+        : <Circle className="mt-0.5 size-4 shrink-0 text-slate-300" />}
+      <span className={ok ? 'text-ink' : 'text-slate-500'}>{ok ? done : todo}</span>
+    </li>
+  );
+}
+
+/** Something not captured yet, on a record with no activity. */
+function OutstandingItem({ label, hint }) {
+  return (
+    <li className="rounded-xl border border-whisper bg-bone/50 px-3 py-2">
+      <p className="text-sm font-medium text-ink">{label}</p>
+      <p className="text-meta text-smoke">{hint}</p>
+    </li>
   );
 }
 function BreakdownRow({ label, value, max }) {
@@ -641,6 +983,52 @@ function cap(s) {
 function tierLabel(t) {
   return { A: 'Grade A', B: 'Grade B', C: 'Grade C', D: 'Grade D' }[t] || 'Not yet scored';
 }
+/**
+ * The LGA with the state taken off the end of it.
+ *
+ * `lga` is free text typed in the field, and "Surulere Lagos State" is what
+ * gets typed. Printed beside a State row already reading Lagos, and joined
+ * with it for the location line, that gave "Surulere Lagos State, Lagos".
+ *
+ * Only a trailing match is removed, so "Lagos Island" — a real LGA that
+ * begins with its state's name — survives intact.
+ */
+function lgaLabel(lga, state) {
+  const s = String(state || '').trim().replace(/\s+state$/i, '');
+  let l = String(lga || '').trim().replace(/\s+state$/i, '');
+  if (s && l.toLowerCase().endsWith(s.toLowerCase())) {
+    l = l.slice(0, -s.length).replace(/[,\s]+$/, '');
+  }
+  return l;
+}
+
+/** "Surulere, Lagos" — the one line that says where a farm is. */
+function placeLabel(lga, state) {
+  const s = String(state || '').trim().replace(/\s+state$/i, '');
+  return [lgaLabel(lga, state), s].filter(Boolean).join(', ');
+}
+
+/**
+ * Does this pair of coordinates fall outside Nigeria?
+ *
+ * Nigeria's extent, with a degree of slack at each edge. A farm recorded
+ * outside it is not a map to be drawn — it is a swapped lat/lng pair, a
+ * handset that never got a fix, or a record captured somewhere else, and in
+ * every one of those cases a confident pin under a verified address is worse
+ * than no pin at all.
+ *
+ * `false` for a missing or unreadable pair: that is a separate state with its
+ * own message, and this function must not claim a farm is abroad because its
+ * coordinates are absent.
+ */
+function isOutsideNigeria(rawLat, rawLng) {
+  if (rawLat == null || rawLng == null || rawLat === '' || rawLng === '') return false;
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return lat < 3.9 || lat > 14.1 || lng < 2.5 || lng > 14.8;
+}
+
 function maskPhone(p) {
   // FIXED — assumed a string; a numeric phone from an import threw on .slice.
   if (!p) return '—';

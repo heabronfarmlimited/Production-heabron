@@ -152,9 +152,34 @@ async function farmerCreditReport(req, res) {
   }
   if (!farmer.data) return notFound(res, 'Farmer not found');
 
+  /**
+   * HAS THIS FARMER BEEN ASSESSED AT ALL?
+   *
+   * The scorer runs for every farmer, and a farmer with no recorded season
+   * and no financing scores 0 — which `tierForScore` reads as Grade D, the
+   * At-Risk tier. So a farmer onboarded yesterday reached a lender's screen
+   * carrying the worst grade in the system and a red banner saying their
+   * score was at risk, on the strength of no evidence whatsoever.
+   *
+   * That is not an assessment the platform has made; it is the absence of
+   * one. The two mean opposite things to a lender and must not look alike.
+   * `scoreStatus` says which it is, decided by the evidence rather than by
+   * the number, so a client does not have to infer "unscored" from a zero.
+   *
+   * Note what this deliberately does NOT do: a first-cycle farmer WITH a
+   * recorded season IS assessed, and can be Grade D on production alone.
+   * That is a real signal from real data and it stands.
+   */
+  const hasEvidence =
+    (productions.data?.length || 0) > 0 || (financings.data?.length || 0) > 0;
+  const scoreStatus = score.data && hasEvidence ? 'scored' : 'unscored';
+
   const flags = [];
   if (score.data?.has_active_default) flags.push({ type: 'active_default', severity: 'high', message: 'Has an outstanding loan past its due date' });
-  if (score.data?.credit_tier === 'D') flags.push({ type: 'low_tier', severity: 'medium', message: 'Score is in the At-Risk tier' });
+  // Only where there is something to be at risk about — see `scoreStatus`.
+  if (scoreStatus === 'scored' && score.data?.credit_tier === 'D') {
+    flags.push({ type: 'low_tier', severity: 'medium', message: 'Score is in the At-Risk tier' });
+  }
   // FIXED — `Number(h.final_score)` on a NULL history row produced NaN, and
   // `NaN < x - 10` is false, so a score drop immediately after a NULL entry
   // was never flagged. Non-numeric entries are dropped before comparing.
@@ -169,6 +194,7 @@ async function farmerCreditReport(req, res) {
   return ok(res, {
     subject: farmer.data,
     score: score.data,
+    scoreStatus,
     trend: history.data || [],
     financingHistory: financings.data || [],
     repaymentHistory: repayments.data || [],

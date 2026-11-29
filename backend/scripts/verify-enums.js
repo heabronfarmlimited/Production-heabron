@@ -84,6 +84,11 @@ test('every list endpoint is pinned to the labels of the column it filters', () 
     transactions: 'transaction_status',
     dataRequests: 'partner_data_request_status',
     duplicates: 'duplicate_flag_status',
+    // The partner modules (migration 021).
+    policies: 'insurance_policy_status',
+    claims: 'insurance_claim_status',
+    orders: 'supplier_order_status',
+    batches: 'processor_batch_status',
   };
   assert.deepEqual(Object.keys(v.listQueries).sort(), Object.keys(expected).sort());
 
@@ -214,6 +219,12 @@ const MUST_BE_PINNED = {
   },
   'partner.routes.js': {
     '/financing-requests': 'financing',
+    // The partner modules. Each filters its own table's status enum, so
+    // each needs its own pinned validator rather than the generic one.
+    '/policies': 'policies',
+    '/claims': 'claims',
+    '/orders': 'orders',
+    '/batches': 'batches',
   },
 };
 
@@ -262,6 +273,11 @@ test('no controller reads a status filter without a route pinned for it', () => 
     'wallet.controller.js',
     'dataAccess.controller.js',
     'duplicates.controller.js',
+    // The partner modules. Their routes are pinned in MUST_BE_PINNED above:
+    // /policies, /claims, /orders and /batches each to their own enum.
+    'partner.insurance.controller.js',
+    'partner.supplier.controller.js',
+    'partner.processor.controller.js',
   ];
   assert.deepEqual(
     reading.sort(),

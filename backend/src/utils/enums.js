@@ -50,6 +50,15 @@ const ENUM_LABELS = Object.freeze({
   duplicate_flag_kind: ['bvn', 'nin'],
   duplicate_flag_status: ['open', 'released', 'rejected', 'overridden'],
   partner_org_type: ['financial_institution', 'insurance', 'supplier', 'processor'],
+
+  // The partner modules (migration 021). An insurer's cover and claims, a
+  // supplier's catalogue and orders, a processor's batches.
+  insurance_cover_type: ['index', 'multi_peril', 'named_peril'],
+  insurance_policy_status: ['quoted', 'active', 'expired', 'cancelled', 'lapsed'],
+  insurance_claim_status: ['submitted', 'under_review', 'approved', 'rejected', 'paid', 'withdrawn'],
+  supplier_product_category: ['seed', 'fertiliser', 'agrochemical', 'equipment', 'service', 'other'],
+  supplier_order_status: ['draft', 'placed', 'confirmed', 'dispatched', 'delivered', 'cancelled'],
+  processor_batch_status: ['open', 'closed', 'shipped'],
   partner_org_role: ['org_admin', 'decision', 'analyst', 'finance_officer'],
   admin_permission_set: ['operations', 'finance', 'partnerships', 'data_quality', 'reporting'],
   auth_event_type: [

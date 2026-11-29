@@ -17,6 +17,10 @@ const notifications = require('../controllers/notifications.controller');
 const profile = require('../controllers/profile.controller');
 const uploads = require('../controllers/uploads.controller');
 const dataAccess = require('../controllers/dataAccess.controller');
+const insurance = require('../controllers/partner.insurance.controller');
+const supplier = require('../controllers/partner.supplier.controller');
+const processor = require('../controllers/partner.processor.controller');
+const { requireModule } = require('../services/partner-modules');
 const { imageUpload } = require('../middleware/upload');
 
 const router = express.Router();
@@ -97,5 +101,57 @@ router.get('/notifications', asyncHandler(notifications.list));
 router.get('/notifications/unread-count', asyncHandler(notifications.unreadCount));
 router.patch('/notifications/:notificationId/read', requireParamUuid('notificationId'), asyncHandler(notifications.markRead));
 router.patch('/notifications/read-all', asyncHandler(notifications.markAllRead));
+
+/* ─────────────────────────────── the non-lending partner modules ────────
+ *
+ * Three organisation types, six modules, one rule: `requireModule` refuses
+ * the request unless this organisation is the type that owns the module —
+ * an insurer has no catalogue, a supplier has no claims — and every handler
+ * that writes a row naming a farmer or cooperative resolves that subject
+ * through the grant system first.
+ *
+ * That second check is the important one. Without it these endpoints would
+ * be a way around migration 017: post a policy against a guessed farmer id,
+ * see whether it is accepted, and you have learned the farmer exists.
+ * `scripts/verify-partner-modules.js` asserts that no subject-bearing
+ * handler skips it.
+ *
+ * The org-role guards are the same four jobs as everywhere else. Writing
+ * cover, placing an order and settling a claim are decisions; reading is
+ * not; and money figures stay with the roles that already see money.
+ */
+
+// Insurance — cover and claims.
+const INSURANCE = [requireModule('policies'), ANY_MEMBER];
+router.get('/policies', ...INSURANCE, validate(v.listQueries.policies, 'query'), asyncHandler(insurance.listPolicies));
+router.post('/policies', requireModule('policies'), CAN_DECIDE, validate(v.createPolicy), asyncHandler(insurance.createPolicy));
+router.get('/policies/:policyId', ...INSURANCE, requireParamUuid('policyId'), asyncHandler(insurance.getPolicy));
+router.patch('/policies/:policyId', requireModule('policies'), CAN_DECIDE, requireParamUuid('policyId'), validate(v.updatePolicy), asyncHandler(insurance.updatePolicy));
+
+router.get('/claims', requireModule('claims'), ANY_MEMBER, validate(v.listQueries.claims, 'query'), asyncHandler(insurance.listClaims));
+router.post('/claims', requireModule('claims'), CAN_DECIDE, validate(v.createClaim), asyncHandler(insurance.createClaim));
+// Settling a claim is money leaving the organisation, so it needs a role
+// that is trusted with money as well as one trusted with decisions.
+router.patch('/claims/:claimId/decision', requireModule('claims'), CAN_SEE_MONEY, requireParamUuid('claimId'), validate(v.decideClaim), asyncHandler(insurance.decideClaim));
+
+// Supplier — catalogue and orders.
+router.get('/catalogue', requireModule('catalogue'), ANY_MEMBER, validate(v.listQuery, 'query'), asyncHandler(supplier.listProducts));
+router.post('/catalogue', requireModule('catalogue'), CAN_DECIDE, validate(v.createProduct), asyncHandler(supplier.createProduct));
+router.patch('/catalogue/:productId', requireModule('catalogue'), CAN_DECIDE, requireParamUuid('productId'), validate(v.updateProduct), asyncHandler(supplier.updateProduct));
+router.post('/catalogue/:productId/prices', requireModule('catalogue'), CAN_DECIDE, requireParamUuid('productId'), validate(v.addPrice), asyncHandler(supplier.addPrice));
+
+router.get('/orders', requireModule('orders'), ANY_MEMBER, validate(v.listQueries.orders, 'query'), asyncHandler(supplier.listOrders));
+router.post('/orders', requireModule('orders'), CAN_DECIDE, validate(v.createOrder), asyncHandler(supplier.createOrder));
+router.get('/orders/:orderId', requireModule('orders'), ANY_MEMBER, requireParamUuid('orderId'), asyncHandler(supplier.getOrder));
+router.patch('/orders/:orderId/status', requireModule('orders'), CAN_DECIDE, requireParamUuid('orderId'), validate(v.updateOrderStatus), asyncHandler(supplier.updateOrderStatus));
+
+// Processor — intake and batches.
+router.get('/intake', requireModule('intake'), ANY_MEMBER, validate(v.listQuery, 'query'), asyncHandler(processor.listIntake));
+router.post('/intake', requireModule('intake'), CAN_DECIDE, validate(v.createIntake), asyncHandler(processor.createIntake));
+
+router.get('/batches', requireModule('batches'), ANY_MEMBER, validate(v.listQueries.batches, 'query'), asyncHandler(processor.listBatches));
+router.post('/batches', requireModule('batches'), CAN_DECIDE, validate(v.createBatch), asyncHandler(processor.createBatch));
+router.get('/batches/:batchId', requireModule('batches'), ANY_MEMBER, requireParamUuid('batchId'), asyncHandler(processor.getBatch));
+router.patch('/batches/:batchId', requireModule('batches'), CAN_DECIDE, requireParamUuid('batchId'), validate(v.updateBatch), asyncHandler(processor.updateBatch));
 
 module.exports = router;

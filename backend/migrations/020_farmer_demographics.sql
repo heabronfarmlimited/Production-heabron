@@ -61,9 +61,13 @@ AS $$
       WHEN date_part('year', AGE(CURRENT_DATE, f.date_of_birth)) <= 35 THEN 'youth'
       ELSE 'adult'
     END AS age_band,
+    -- `gender` is the enum `gender_type`, not text, so it is cast before it
+    -- is compared: COALESCE(f.gender, '') asks Postgres to read '' as a
+    -- gender_type and the whole migration fails to apply. Caught by running
+    -- this against a real Postgres rather than reading it.
     CASE
-      WHEN LOWER(BTRIM(COALESCE(f.gender, ''))) = 'male'   THEN 'male'
-      WHEN LOWER(BTRIM(COALESCE(f.gender, ''))) = 'female' THEN 'female'
+      WHEN LOWER(BTRIM(COALESCE(f.gender::TEXT, ''))) = 'male'   THEN 'male'
+      WHEN LOWER(BTRIM(COALESCE(f.gender::TEXT, ''))) = 'female' THEN 'female'
       ELSE 'unknown'
     END AS gender,
     COUNT(*)::BIGINT AS farmer_count

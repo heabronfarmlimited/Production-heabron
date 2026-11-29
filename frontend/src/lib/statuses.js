@@ -52,6 +52,35 @@ export const STATUS_LABELS = Object.freeze({
     'data_quality',
     'reporting',
   ]),
+
+  // The non-lending partner modules (backend migration 021).
+  insurance_cover_type: Object.freeze(['index', 'multi_peril', 'named_peril']),
+  insurance_policy_status: Object.freeze(['quoted', 'active', 'expired', 'cancelled', 'lapsed']),
+  insurance_claim_status: Object.freeze([
+    'submitted',
+    'under_review',
+    'approved',
+    'rejected',
+    'paid',
+    'withdrawn',
+  ]),
+  supplier_product_category: Object.freeze([
+    'seed',
+    'fertiliser',
+    'agrochemical',
+    'equipment',
+    'service',
+    'other',
+  ]),
+  supplier_order_status: Object.freeze([
+    'draft',
+    'placed',
+    'confirmed',
+    'dispatched',
+    'delivered',
+    'cancelled',
+  ]),
+  processor_batch_status: Object.freeze(['open', 'closed', 'shipped']),
 });
 
 /**

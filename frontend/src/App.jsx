@@ -49,7 +49,12 @@ import PartnerProfilePage from '@/pages/partner/PartnerProfilePage';
 import PartnerOrganisationPage from '@/pages/partner/PartnerOrganisationPage';
 import PartnerDataAccessPage from '@/pages/partner/PartnerDataAccessPage';
 import PartnerTeamPage from '@/pages/partner/PartnerTeamPage';
-import PartnerModulePage from '@/pages/partner/PartnerModulePage';
+import PartnerPoliciesPage from '@/pages/partner/PartnerPoliciesPage';
+import PartnerClaimsPage from '@/pages/partner/PartnerClaimsPage';
+import PartnerCataloguePage from '@/pages/partner/PartnerCataloguePage';
+import PartnerOrdersPage from '@/pages/partner/PartnerOrdersPage';
+import PartnerIntakePage from '@/pages/partner/PartnerIntakePage';
+import PartnerBatchesPage from '@/pages/partner/PartnerBatchesPage';
 
 /**
  * FIXED — there was no error boundary anywhere in the tree, so any render-time
@@ -329,12 +334,15 @@ export default function App() {
           * Registered so the sidebar link lands on an explanation instead of
           * bouncing silently back to the dashboard through the catch-all.
           */}
-        <Route path="policies" element={<PartnerModulePage module="policies" />} />
-        <Route path="claims" element={<PartnerModulePage module="claims" />} />
-        <Route path="catalogue" element={<PartnerModulePage module="catalogue" />} />
-        <Route path="orders" element={<PartnerModulePage module="orders" />} />
-        <Route path="intake" element={<PartnerModulePage module="intake" />} />
-        <Route path="batches" element={<PartnerModulePage module="batches" />} />
+        {/* The non-lending partner modules. Each is additionally guarded
+            server-side by organisation type, so a lender who guesses the
+            URL gets a 403 rather than an empty page. */}
+        <Route path="policies" element={<PartnerPoliciesPage />} />
+        <Route path="claims" element={<PartnerClaimsPage />} />
+        <Route path="catalogue" element={<PartnerCataloguePage />} />
+        <Route path="orders" element={<PartnerOrdersPage />} />
+        <Route path="intake" element={<PartnerIntakePage />} />
+        <Route path="batches" element={<PartnerBatchesPage />} />
 
         <Route path="notifications" element={<NotificationsPage audience="partner" />} />
         <Route path="settings" element={<PartnerProfilePage />} />

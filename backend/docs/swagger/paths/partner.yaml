@@ -204,3 +204,432 @@
           schema: { $ref: '#/components/schemas/PartnerFinancingDecisionRequest' }
     responses:
       '200': { description: Decision recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+# ───────────────────────────────────────────────────────────────────────────
+# The non-lending partner modules (migration 021).
+#
+# Each is reachable only by the organisation type that owns it — an insurer
+# has no catalogue, a supplier has no claims — and every write naming a
+# farmer or cooperative is refused unless that record has been disclosed to
+# the organisation through the data-grant system. A record that has not been
+# granted answers 404, the same as one that does not exist, so these
+# endpoints cannot be used to discover which farmers are on the platform.
+# ───────────────────────────────────────────────────────────────────────────
+
+/partner/policies:
+  get:
+    tags: [Partner — Insurance]
+    summary: List this insurer's policies
+    description: Insurance organisations only.
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: search, in: query, schema: { type: string }, description: 'Matches the policy number' }
+    responses:
+      '200':
+        description: Page of policies, each with the farmer or cooperative it covers
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaginatedEnvelope' }
+      '403': { description: Not an insurance organisation }
+  post:
+    tags: [Partner — Insurance]
+    summary: Write a policy over a disclosed farmer or cooperative
+    description: >
+      Name either `farmerId` or `cooperativeId`, not both. A new policy is a
+      quote unless `status` says otherwise; premiums are set by the insurer
+      and are not calculated by the platform.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [sumInsured, premium]
+            properties:
+              farmerId: { type: string, format: uuid }
+              cooperativeId: { type: string, format: uuid }
+              coverType: { type: string, enum: [index, multi_peril, named_peril] }
+              crop: { type: string }
+              season: { type: string }
+              insuredAcres: { type: number }
+              sumInsured: { type: number }
+              premium: { type: number }
+              status: { type: string, enum: [quoted, active] }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+              notes: { type: string }
+    responses:
+      '201': { description: Policy written, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { description: That farmer or cooperative has not been disclosed to this organisation }
+
+/partner/policies/{policyId}:
+  parameters:
+    - name: policyId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Partner — Insurance]
+    summary: One policy, with its claims
+    responses:
+      '200': { description: Policy detail, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+  patch:
+    tags: [Partner — Insurance]
+    summary: Amend a policy
+    description: >
+      The farmer or cooperative a policy covers cannot be changed — cancel it
+      and write a new one.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              coverType: { type: string, enum: [index, multi_peril, named_peril] }
+              crop: { type: string }
+              season: { type: string }
+              insuredAcres: { type: number }
+              sumInsured: { type: number }
+              premium: { type: number }
+              status: { type: string, enum: [quoted, active, expired, cancelled, lapsed] }
+              startDate: { type: string, format: date }
+              endDate: { type: string, format: date }
+              notes: { type: string }
+    responses:
+      '200': { description: Amended, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/claims:
+  get:
+    tags: [Partner — Insurance]
+    summary: List claims against this insurer's policies
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: policyId, in: query, schema: { type: string, format: uuid } }
+    responses:
+      '200': { description: Page of claims, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Insurance]
+    summary: Record a claim against a policy
+    description: The policy must be active; a quote cannot be claimed against.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [policyId, peril, claimedAmount]
+            properties:
+              policyId: { type: string, format: uuid }
+              peril: { type: string }
+              incidentDate: { type: string, format: date }
+              claimedAmount: { type: number }
+    responses:
+      '201': { description: Claim recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/claims/{claimId}/decision:
+  parameters:
+    - name: claimId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Insurance]
+    summary: Assess, approve, reject or pay a claim
+    description: >
+      A claim must be approved before it can be paid, approval needs an
+      assessed amount, and a paid or withdrawn claim cannot be reopened.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, enum: [under_review, approved, rejected, paid, withdrawn] }
+              assessedAmount: { type: number }
+              decisionNote: { type: string }
+    responses:
+      '200': { description: Decision recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: The claim is already settled }
+
+/partner/catalogue:
+  get:
+    tags: [Partner — Supply]
+    summary: List this supplier's products and their prices
+    description: Supplier organisations only. Retired products are hidden unless `includeInactive` is true.
+    parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: category, in: query, schema: { type: string, enum: [seed, fertiliser, agrochemical, equipment, service, other] } }
+      - { name: search, in: query, schema: { type: string }, description: 'Matches name or SKU' }
+      - { name: includeInactive, in: query, schema: { type: boolean } }
+    responses:
+      '200': { description: Page of products, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Supply]
+    summary: Add a product to the catalogue
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              sku: { type: string }
+              name: { type: string }
+              category: { type: string, enum: [seed, fertiliser, agrochemical, equipment, service, other] }
+              unit: { type: string, description: 'Free text — "50kg bag", "litre", "hectare"' }
+              description: { type: string }
+              active: { type: boolean }
+    responses:
+      '201': { description: Product added, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/catalogue/{productId}:
+  parameters:
+    - name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Supply]
+    summary: Amend a product, or retire it with active=false
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              sku: { type: string }
+              name: { type: string }
+              category: { type: string, enum: [seed, fertiliser, agrochemical, equipment, service, other] }
+              unit: { type: string }
+              description: { type: string }
+              active: { type: boolean }
+    responses:
+      '200': { description: Amended, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/catalogue/{productId}/prices:
+  parameters:
+    - name: productId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    tags: [Partner — Supply]
+    summary: Add a price for a state and season
+    description: >
+      Prices are added, never edited in place, so what was quoted in a past
+      season stays readable. A row with no `state` is the fallback everywhere.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [unitPrice]
+            properties:
+              state: { type: string }
+              season: { type: string }
+              unitPrice: { type: number }
+              validFrom: { type: string, format: date }
+              validTo: { type: string, format: date }
+    responses:
+      '201': { description: Price added, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/orders:
+  get:
+    tags: [Partner — Supply]
+    summary: List input orders
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: search, in: query, schema: { type: string }, description: 'Matches the order number' }
+    responses:
+      '200': { description: Page of orders with their line items, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Supply]
+    summary: Place an order, with its lines, for a disclosed farmer or cooperative
+    description: >
+      Lines are sent with the order: an order with no lines is not created.
+      Totals are computed by the server from quantity x unit price and are
+      not accepted from the client.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items]
+            properties:
+              farmerId: { type: string, format: uuid }
+              cooperativeId: { type: string, format: uuid }
+              status: { type: string, enum: [draft, placed] }
+              currency: { type: string }
+              expectedDate: { type: string, format: date }
+              notes: { type: string }
+              items:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  required: [productId, quantity, unitPrice]
+                  properties:
+                    productId: { type: string, format: uuid }
+                    quantity: { type: number }
+                    unitPrice: { type: number }
+    responses:
+      '201': { description: Order placed, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { description: That farmer or cooperative has not been disclosed to this organisation }
+
+/partner/orders/{orderId}:
+  parameters:
+    - name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Partner — Supply]
+    summary: One order, with its line items
+    responses:
+      '200': { description: Order detail, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/orders/{orderId}/status:
+  parameters:
+    - name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Supply]
+    summary: Move an order along its track
+    description: >
+      draft → placed → confirmed → dispatched → delivered, with cancellation
+      allowed at any point before delivery. Out-of-order moves are refused.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, enum: [draft, placed, confirmed, dispatched, delivered, cancelled] }
+              notes: { type: string }
+    responses:
+      '200': { description: Order moved, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: That move is not allowed from the order's current status }
+
+/partner/intake:
+  get:
+    tags: [Partner — Offtake]
+    summary: List produce received at this processor
+    description: Processor organisations only.
+    parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: batchId, in: query, schema: { type: string, format: uuid } }
+      - { name: crop, in: query, schema: { type: string } }
+      - { name: search, in: query, schema: { type: string }, description: 'Matches the intake number' }
+    responses:
+      '200': { description: Page of intake notes, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Offtake]
+    summary: Record produce received from a disclosed farmer or cooperative
+    description: >
+      Net weight and payable amount are computed by the server from the
+      gross weight, the deduction and the price per kg. The gross and the
+      deduction are both stored because the farmer is paid on the net and
+      will ask how it was reached.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [grossWeightKg]
+            properties:
+              farmerId: { type: string, format: uuid }
+              cooperativeId: { type: string, format: uuid }
+              batchId: { type: string, format: uuid, description: 'Must be an open batch belonging to this processor' }
+              deliveryId: { type: string, format: uuid, description: 'The produce delivery a field agent logged, when there is one' }
+              crop: { type: string }
+              grossWeightKg: { type: number }
+              moisturePct: { type: number }
+              deductionKg: { type: number }
+              grade: { type: string }
+              pricePerKg: { type: number }
+              receivedAt: { type: string, format: date-time }
+              notes: { type: string }
+    responses:
+      '201': { description: Intake recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { description: That farmer or cooperative has not been disclosed to this organisation }
+
+/partner/batches:
+  get:
+    tags: [Partner — Offtake]
+    summary: List batches
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: crop, in: query, schema: { type: string } }
+    responses:
+      '200': { description: Page of batches, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Offtake]
+    summary: Open a batch
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              crop: { type: string }
+              season: { type: string }
+              notes: { type: string }
+    responses:
+      '201': { description: Batch opened, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/batches/{batchId}:
+  parameters:
+    - name: batchId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Partner — Offtake]
+    summary: One batch, its intake, and who contributed to it
+    description: >
+      The traceability answer — the cooperatives and farmers whose produce is
+      in this batch, by name and public ID, with the net weight each
+      contributed.
+    responses:
+      '200': { description: Batch detail, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+  patch:
+    tags: [Partner — Offtake]
+    summary: Amend a batch, or close and ship it
+    description: open → closed → shipped. A batch with no intake in it cannot be closed.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              crop: { type: string }
+              season: { type: string }
+              status: { type: string, enum: [open, closed, shipped] }
+              notes: { type: string }
+    responses:
+      '200': { description: Amended, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: That move is not allowed from the batch's current status }

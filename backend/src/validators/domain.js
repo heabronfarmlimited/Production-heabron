@@ -618,6 +618,25 @@ const listQuery = Joi.object({
   unread: Joi.string().valid('true', 'false').empty('').optional(),
   // Partner search
   q: Joi.string().max(120).empty('').optional(),
+  /*
+   * Supplier catalogue filters.
+   *
+   * Declared here rather than left to `stripUnknown`, which is what the
+   * frontend contract check caught: an undeclared query parameter is not
+   * rejected, it is silently deleted, so the filter renders, the person
+   * clicks it, and nothing changes.
+   */
+  category: Joi.string()
+    .valid(...ENUM_LABELS.supplier_product_category)
+    .empty('')
+    .optional(),
+  // Retired products are hidden by default so the pickers stay clean; past
+  // orders still name them, which is why they are retired and not deleted.
+  includeInactive: Joi.boolean().empty('').optional(),
+  // Processor intake, filtered to one batch.
+  batchId: uuid.empty('').optional(),
+  // Insurance claims, filtered to one policy.
+  policyId: uuid.empty('').optional(),
   type: Joi.string().valid('all', 'farmer', 'cooperative').empty('').optional(),
 }).options({ stripUnknown: true });
 
@@ -675,6 +694,14 @@ const listQueries = {
   productions: listQueryWithStatus('yield_verification_status'),
   // financing_requests.status
   financing: listQueryWithStatus('financing_status'),
+  // insurance_policies.status
+  policies: listQueryWithStatus('insurance_policy_status'),
+  // insurance_claims.status
+  claims: listQueryWithStatus('insurance_claim_status'),
+  // supplier_orders.status
+  orders: listQueryWithStatus('supplier_order_status'),
+  // processor_batches.status
+  batches: listQueryWithStatus('processor_batch_status'),
   // change_requests.status
   changeRequests: listQueryWithStatus('change_request_status'),
   // data_consents.status
@@ -880,6 +907,157 @@ const resolveDuplicate = Joi.object({
     .messages({ 'any.required': 'Say why both records may keep this number.' }),
 }).options({ stripUnknown: true });
 
+
+/* ───────────────────────────────── partner modules (migration 021) ───── */
+
+/**
+ * The subject of a partner-module row.
+ *
+ * Exactly one of the two, matching the database's one-subject constraint.
+ * Enforced here as well so the caller gets a 400 that names the problem
+ * rather than a 500 out of a check constraint.
+ */
+const subjectKeys = {
+  farmerId: Joi.string().uuid().optional(),
+  cooperativeId: Joi.string().uuid().optional(),
+};
+const oneSubject = Joi.object()
+  .or('farmerId', 'cooperativeId')
+  .nand('farmerId', 'cooperativeId')
+  .messages({
+    'object.missing': 'Name either a farmer or a cooperative.',
+    'object.nand': 'Name either a farmer or a cooperative, not both.',
+  });
+
+const money = Joi.number().min(0).precision(2);
+
+const createPolicy = Joi.object({
+  ...subjectKeys,
+  coverType: Joi.string().valid(...ENUM_LABELS.insurance_cover_type).optional(),
+  crop: Joi.string().max(80).allow('', null).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  insuredAcres: Joi.number().min(0).max(100000).optional(),
+  sumInsured: money.required(),
+  premium: money.required(),
+  // A new policy may only be created as a quote or as active cover. The
+  // other states are outcomes, and a policy that starts life "expired" or
+  // "cancelled" is a data-entry accident, not something anyone means.
+  status: Joi.string().valid('quoted', 'active').optional(),
+  startDate: Joi.date().iso().optional(),
+  endDate: Joi.date().iso().min(Joi.ref('startDate')).optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).concat(oneSubject);
+
+const updatePolicy = Joi.object({
+  coverType: Joi.string().valid(...ENUM_LABELS.insurance_cover_type).optional(),
+  crop: Joi.string().max(80).allow('', null).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  insuredAcres: Joi.number().min(0).max(100000).optional(),
+  sumInsured: money.optional(),
+  premium: money.optional(),
+  status: Joi.string().valid(...ENUM_LABELS.insurance_policy_status).optional(),
+  startDate: Joi.date().iso().optional(),
+  endDate: Joi.date().iso().optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).min(1);
+
+const createClaim = Joi.object({
+  policyId: Joi.string().uuid().required(),
+  peril: Joi.string().min(2).max(120).required(),
+  incidentDate: Joi.date().iso().max('now').optional().messages({
+    'date.max': 'An incident cannot be in the future.',
+  }),
+  claimedAmount: money.required(),
+});
+
+const decideClaim = Joi.object({
+  status: Joi.string()
+    .valid('under_review', 'approved', 'rejected', 'paid', 'withdrawn')
+    .required(),
+  assessedAmount: money.optional(),
+  decisionNote: Joi.string().max(2000).allow('', null).optional(),
+});
+
+const createProduct = Joi.object({
+  sku: Joi.string().max(60).allow('', null).optional(),
+  name: Joi.string().min(2).max(160).required(),
+  category: Joi.string().valid(...ENUM_LABELS.supplier_product_category).optional(),
+  unit: Joi.string().max(40).optional(),
+  description: Joi.string().max(2000).allow('', null).optional(),
+  active: Joi.boolean().optional(),
+});
+
+const updateProduct = createProduct.fork(['name'], (f) => f.optional()).min(1);
+
+const addPrice = Joi.object({
+  state: Joi.string().max(60).allow('', null).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  unitPrice: money.required(),
+  validFrom: Joi.date().iso().optional(),
+  validTo: Joi.date().iso().min(Joi.ref('validFrom')).optional(),
+});
+
+const createOrder = Joi.object({
+  ...subjectKeys,
+  status: Joi.string().valid('draft', 'placed').optional(),
+  currency: Joi.string().length(3).uppercase().optional(),
+  expectedDate: Joi.date().iso().optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+  items: Joi.array()
+    .items(
+      Joi.object({
+        productId: Joi.string().uuid().required(),
+        quantity: Joi.number().greater(0).max(1000000).required(),
+        unitPrice: money.required(),
+      }),
+    )
+    // An order with no lines has a number and a total of zero and means
+    // nothing; 200 lines in one request is a paste accident.
+    .min(1)
+    .max(200)
+    .required(),
+}).concat(oneSubject);
+
+const updateOrderStatus = Joi.object({
+  status: Joi.string().valid(...ENUM_LABELS.supplier_order_status).required(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+});
+
+const createIntake = Joi.object({
+  ...subjectKeys,
+  batchId: Joi.string().uuid().optional(),
+  deliveryId: Joi.string().uuid().optional(),
+  crop: Joi.string().max(80).allow('', null).optional(),
+  grossWeightKg: Joi.number().greater(0).max(10000000).required(),
+  moisturePct: Joi.number().min(0).max(100).optional(),
+  deductionKg: Joi.number()
+    .min(0)
+    .max(Joi.ref('grossWeightKg'))
+    .optional()
+    .messages({
+      'number.max': 'The deduction cannot be more than the gross weight.',
+    }),
+  grade: Joi.string().max(40).allow('', null).optional(),
+  pricePerKg: money.optional(),
+  receivedAt: Joi.date().iso().max('now').optional().messages({
+    'date.max': 'Produce cannot be received in the future.',
+  }),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).concat(oneSubject);
+
+const createBatch = Joi.object({
+  crop: Joi.string().max(80).allow('', null).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+});
+
+const updateBatch = Joi.object({
+  crop: Joi.string().max(80).allow('', null).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  status: Joi.string().valid(...ENUM_LABELS.processor_batch_status).optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).min(1);
+
 module.exports = {
   createCooperative,
   updateCooperative,
@@ -932,4 +1110,16 @@ module.exports = {
   recordConsent,
   verifyConsentOtp,
   withdrawConsent,
+  createPolicy,
+  updatePolicy,
+  createClaim,
+  decideClaim,
+  createProduct,
+  updateProduct,
+  addPrice,
+  createOrder,
+  updateOrderStatus,
+  createIntake,
+  createBatch,
+  updateBatch,
 };

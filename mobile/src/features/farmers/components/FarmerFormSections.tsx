@@ -30,9 +30,9 @@ import {
   SOIL_TYPES,
   WATER_SOURCES,
 } from '../../../core/api/domainConstants';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { palette, radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 import type { FarmerForm } from '../model/validation';
 
 import { CropTypeSelector } from './CropTypeSelector';
@@ -90,7 +90,7 @@ function eighteenYearsAgo(): Date {
   return d;
 }
 
-const Gap = ({ size = 16 }: { size?: number }) => <View style={{ height: h(size) }} />;
+const Gap = ({ size = 16 }: { size?: number }) => <View style={{ height: size }} />;
 
 // ------------------------------------------------- Personal Information
 export function PersonalInformationSection({
@@ -150,7 +150,7 @@ export function PersonalInformationSection({
           />
         </View>
 
-        <View style={{ width: r(12) }} />
+        <View style={styles.rowGap} />
 
         <View style={styles.cell}>
           <AppDropdown
@@ -216,7 +216,7 @@ export function PersonalInformationSection({
           <View style={styles.cell}>
             <NinField control={control} errors={errors} enabled={enabled} />
           </View>
-          <View style={{ width: r(12) }} />
+          <View style={styles.rowGap} />
           <View style={styles.cell}>
             <BvnField control={control} errors={errors} enabled={enabled} />
           </View>
@@ -271,7 +271,7 @@ export function PersonalInformationSection({
           />
         </View>
 
-        <View style={{ width: r(12) }} />
+        <View style={styles.rowGap} />
 
         <View style={styles.cell}>
           <Controller
@@ -495,7 +495,7 @@ export function FarmProfileSection({
               control={control}
             />
           </View>
-          <View style={{ width: r(12) }} />
+          <View style={styles.rowGap} />
           <View style={styles.cell}>
             <YearsExperienceField
               control={control}
@@ -531,7 +531,7 @@ export function FarmProfileSection({
               enabled={enabled}
             />
           </View>
-          <View style={{ width: r(24) }} />
+          <View style={styles.rowGap} />
           <View style={styles.cell}>
             <IrrigationField control={control} enabled={enabled} />
           </View>
@@ -684,18 +684,35 @@ function IrrigationField({
       control={control}
       name="irrigationAccess"
       render={({ field }) => (
-        <View>
-          <Text style={styles.fieldLabel}>Irrigation Access?</Text>
+        /*
+         * A labelled row, not a label with a switch under it.
+         *
+         * The question and its control were stacked and left-aligned, so on
+         * a form of thirty fields this one looked like a heading followed by
+         * a stray toggle. The whole row is also the target now — 56pt of it
+         * — rather than the 32pt switch alone.
+         */
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="Does this farm have irrigation?"
+          accessibilityState={{ checked: field.value, disabled: !enabled }}
+          disabled={!enabled}
+          onPress={() => field.onChange(!field.value)}
+          style={styles.switchRow}
+        >
+          <Text style={styles.switchLabel}>Does this farm have irrigation?</Text>
           <Switch
-            accessibilityLabel="Irrigation Access?"
             disabled={!enabled}
             value={field.value}
             onValueChange={field.onChange}
-            trackColor={{ true: colors.primary, false: colors.secondary200 }}
-            thumbColor={colors.white}
+            trackColor={{ true: theme.actionPrimary, false: theme.borderStrong }}
+            thumbColor={palette.white}
+            // Android's default ripple is a grey circle that reads as a
+            // smudge on the sunken row.
+            ios_backgroundColor={theme.borderStrong}
             testID="farmer-irrigation"
           />
-        </View>
+        </Pressable>
       )}
     />
   );
@@ -838,7 +855,7 @@ export function FormHeader({
 export function TextLink({
   label,
   onPress,
-  color = colors.primary,
+  color = theme.textLink,
 }: {
   label: string;
   onPress: () => void;
@@ -859,27 +876,46 @@ const styles = StyleSheet.create({
   cell: {
     flex: 1,
   },
+  rowGap: { width: space.md },
   fieldLabel: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    ...staticType('label'),
+    fontFamily: fontWeights.medium,
+    color: theme.text,
   },
+
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.base,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
+  },
+  switchLabel: {
+    ...staticType('body'),
+    flex: 1,
+    color: theme.text,
+    fontFamily: fontWeights.medium,
+  },
+
+  // A section heading inside a form, so it sits below the screen title
+  // rather than competing with it — this was 20pt semi-bold, the same as
+  // the screen's own heading, repeated six times down one form.
   formTitle: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(20),
+    ...staticType('subheading'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    color: theme.text,
   },
   formSubtitle: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    color: colors.grey,
+    ...staticType('caption'),
+    color: theme.textMuted,
   },
   link: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
+    ...staticType('label'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
   },
 });

@@ -10,15 +10,25 @@
  * validator compared `val` against the password while the field itself never
  * stored anything the form could submit. Here both are real form fields and
  * the match check lives in the Zod schema.
+ *
+ * WHAT CHANGED IN THE REDESIGN
+ *
+ * The "Next" button was outlined, filled `#F9FAFB` on a white screen, and
+ * labelled in `colors.greyDeep` — the one action on the step, drawn as the
+ * quietest thing on it. It is the primary button now.
+ *
+ * The 68pt gap above it was a measured value from the 383x852 canvas; the
+ * password rules now sit in that space as a `hint`, which is where they
+ * belong — before the agent chooses a password, not in red after the server
+ * rejects the one they chose.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
 import { AppTextField } from '../../../components/AppTextField';
-import { colors } from '../../../core/theme/colors';
-import { h } from '../../../core/theme/responsive';
+import { Button } from '../../../components/ui/Button';
+import { space } from '../../../core/theme/tokens';
 import { useSignup } from '../hooks/useAuth';
 import { applyFieldErrors } from '../hooks/useAuth';
 import { useRegistrationStore } from '../model/registrationStore';
@@ -28,7 +38,6 @@ import {
 } from '../model/validation';
 
 import { EmailIcon, PasswordIcon } from './FieldIcons';
-import { NextButtonIcon } from './NextButtonIcon';
 
 export function CredentialsStep() {
   const setCredentials = useRegistrationStore((s) => s.setCredentials);
@@ -92,7 +101,7 @@ export function CredentialsStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <Controller
         control={control}
@@ -101,6 +110,7 @@ export function CredentialsStep() {
           <AppTextField
             title="Password"
             hintText="Create password"
+            hint="At least 8 characters, with an upper and lower case letter, a number and a symbol."
             isPassword
             prefix={<PasswordIcon />}
             autoComplete="password"
@@ -113,7 +123,7 @@ export function CredentialsStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <Controller
         control={control}
@@ -134,30 +144,20 @@ export function CredentialsStep() {
         )}
       />
 
-      <View style={{ height: h(68) }} />
-
-      <AppButton
-        text="Next"
-        isOutlined
-        bgColor={NEXT_BG}
-        outlineColor={NEXT_OUTLINE}
-        textColor={colors.greyDeep}
-        iconAlignment="end"
-        icon={<NextButtonIcon />}
+      <Button
+        label="Continue"
+        size="large"
         loading={isPending}
         onPress={handleSubmit(onSubmit)}
+        style={styles.action}
         testID="register-next"
       />
     </View>
   );
 }
 
-/** Dart: `bgColor: Color(0Xfff9fafb)`, `outlineColor: Color(0xFFD1D5DB)`. */
-const NEXT_BG = '#F9FAFB';
-const NEXT_OUTLINE = '#D1D5DB';
-
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
+  container: { alignSelf: 'stretch' },
+  gap: { height: space.base },
+  action: { marginTop: space.lg },
 });

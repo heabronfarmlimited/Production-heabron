@@ -77,8 +77,11 @@ import {
   Mail,
   MapPin,
   Menu,
+  Mic,
   Pencil,
+  PenLine,
   Phone,
+  Play,
   Plus,
   RefreshCw,
   Ruler,
@@ -86,6 +89,7 @@ import {
   Settings,
   Share2,
   Sprout,
+  Square,
   Trash2,
   Truck,
   Upload,
@@ -196,6 +200,13 @@ export const Icon = {
   Photo: make(ImageGlyph),
   Upload: make(Upload),
   Download: make(Download),
+  /* The consent flow records a spoken statement and takes a signature.
+     `Record` is the microphone rather than a red dot: a filled circle on its
+     own reads as a bullet until it is already recording. */
+  Record: make(Mic),
+  Play: make(Play),
+  StopRecording: make(Square),
+  Signature: make(PenLine),
 
   /* form fields — these appear inside inputs, so they are drawn at 18 */
   Email: make(Mail),

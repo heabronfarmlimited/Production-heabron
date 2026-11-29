@@ -1,38 +1,56 @@
 /**
- * Registration — ported from
- * modules/authentication/presentation/view/register_view.dart plus its three
- * step widgets (email_step, email_verification_step, personal_info_step).
+ * Registration — the agent's own application to join.
  *
- * Dart layout: `app_bar_bg.png` header, 200 space, 'Create an account'
- * (24sp w600), 12 space, 'Become a CoopScore Field Agent' (16sp w500 grey),
- * 26 space, StepIndicator, 46 space, the step body, 68 space, then either
- * 'Next' (outlined, trailing arrow) or 'Submit' (filled) on the last step, a
- * Spacer, and — on step 0 only — the login prompt.
+ * Three steps: email and password, the emailed code, then the personal
+ * details and selfie. Each step is its own form so a validation failure on
+ * step 3 cannot be confused with step 1's fields — the Dart version shared
+ * one `formKey` across all three, so `formKey.currentState.validate()`
+ * validated whichever widgets happened to be mounted.
  *
- * Each step is its own form so a validation failure on step 3 cannot be
- * confused with step 1's fields (the Dart version shared one `formKey` across
- * all three, so `formKey.currentState.validate()` validated whichever widgets
- * happened to be mounted).
+ * WHAT CHANGED
+ *
+ * The layout was a transcription of the Flutter one, spacers and all: a
+ * stretched `app_bar_bg.png` header, then `SizedBox(height: 200)`, then the
+ * title, then 12, 26, 46, 68 and 32pt of hard-coded vertical space. Measured
+ * against one 383×852 canvas and multiplied by a screen ratio everywhere
+ * else, that 200pt gap pushed the first field of a three-step form under the
+ * keyboard on the 667pt handsets this app is used on — on the screen where a
+ * new agent decides whether this software works.
+ *
+ * It is structural now: a header, the step indicator, the step. Same change
+ * as Sign in, so the two screens an agent sees before they have an account
+ * match each other.
+ *
+ * "Create an account" over "Become a CoopScore Field Agent" was a heading
+ * and a tagline where one line will do; the second said the product's name
+ * to someone who has just tapped its icon. The subtitle now says what the
+ * step actually wants, which changes as they move through it.
  */
-import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppSkeleton } from '../../../components/AppSkeleton';
-import { AuthBackButton } from '../../../components/BaseAppBar';
+import { Icon } from '../../../components/Icon';
+import { Screen } from '../../../components/ui/Surface';
 import { routes } from '../../../core/navigation/routes';
-import { images } from '../../../core/theme/assets';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { CredentialsStep } from '../components/CredentialsStep';
 import { OtpStep } from '../components/OtpStep';
 import { PersonalInfoStep } from '../components/PersonalInfoStep';
 import { StepIndicator } from '../components/StepIndicator';
 import { REGISTRATION_STEPS, useRegistrationStore } from '../model/registrationStore';
 
+/** What each step is asking for, so the subtitle is never generic. */
+const STEP_SUBTITLE = [
+  'Start with the email Heabron should contact you on.',
+  'Enter the 6-digit code sent to your email.',
+  'Last step — your details and a photo of yourself.',
+] as const;
+
 export function RegisterScreen() {
   const router = useRouter();
+  const { type } = useResponsive();
   const step = useRegistrationStore((s) => s.step);
   const back = useRegistrationStore((s) => s.back);
   const reset = useRegistrationStore((s) => s.reset);
@@ -49,113 +67,68 @@ export function RegisterScreen() {
   };
 
   return (
-    <AppSkeleton bodyPadding={styles.noPadding} scrollable>
-      <Image source={images.appBarBg} style={styles.headerImage} contentFit="cover" />
-
-      <View style={styles.backButton}>
-        <AuthBackButton onPress={handleBack} />
+    <Screen edges={['top', 'bottom']} background={theme.surface} onBack={handleBack}>
+      <View style={styles.head}>
+        <View style={styles.mark}>
+          <Icon.AddFarmer size={26} color={theme.textOnBrand} />
+        </View>
+        <Text style={[type('title'), styles.title]}>Become a field agent</Text>
+        <Text style={[type('body'), styles.subtitle]}>
+          {STEP_SUBTITLE[step] ?? STEP_SUBTITLE[0]}
+        </Text>
       </View>
 
-      <View style={styles.body}>
-        <View style={{ height: h(200) }} />
+      <StepIndicator currentStep={step} totalSteps={REGISTRATION_STEPS} />
 
-        <Text style={styles.title}>Create an account</Text>
-
-        <View style={{ height: h(12) }} />
-
-        <Text style={styles.subtitle}>Become a CoopScore Field Agent</Text>
-
-        <View style={{ height: h(26) }} />
-
-        <StepIndicator currentStep={step} totalSteps={REGISTRATION_STEPS} />
-
-        <View style={{ height: h(46) }} />
-
+      <View style={styles.step}>
         {step === 0 ? <CredentialsStep /> : null}
         {step === 1 ? <OtpStep /> : null}
         {step === 2 ? <PersonalInfoStep /> : null}
-
-        {step === 0 ? (
-          <>
-            <View style={styles.spacer} />
-            <View style={styles.loginRow}>
-              <Text style={styles.muted}>Already have account? </Text>
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => {
-                  reset();
-                  router.replace(routes.login);
-                }}
-                hitSlop={6}
-              >
-                <Text style={styles.link}>Login</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : null}
-
-        <View style={{ height: h(32) }} />
       </View>
-    </AppSkeleton>
+
+      {step === 0 ? (
+        <View style={styles.loginRow}>
+          <Text style={[type('body'), styles.muted]}>Already registered?</Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Sign in instead"
+            onPress={() => {
+              reset();
+              router.replace(routes.login);
+            }}
+            hitSlop={10}
+          >
+            <Text style={[type('body'), styles.link]}>Sign in</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  noPadding: {
-    paddingHorizontal: 0,
-  },
-  headerImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: h(240),
-    width: '100%',
-  },
-  backButton: {
-    paddingHorizontal: r(16),
-    paddingTop: r(8),
-  },
-  body: {
-    flex: 1,
-    paddingHorizontal: r(16),
-    alignItems: 'center',
-  },
-  title: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(24),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
-  subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  spacer: {
-    flex: 1,
-    minHeight: h(24),
-  },
-  loginRow: {
-    flexDirection: 'row',
+  head: { paddingTop: space.lg, paddingBottom: space.xl },
+  mark: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.md,
+    backgroundColor: theme.surfaceBrand,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: space.lg,
   },
-  muted: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
+  title: { fontFamily: fontWeights.bold, color: theme.text },
+  subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 340 },
+
+  step: { marginTop: space.xl },
+
+  loginRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xl,
   },
-  link: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.primary,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
+  muted: { color: theme.textMuted },
+  link: { color: theme.textLink, fontFamily: fontWeights.semiBold },
 });

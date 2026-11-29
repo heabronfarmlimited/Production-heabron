@@ -11,20 +11,46 @@
  * Usability rules from section 10 are deliberate, not styling preferences:
  * one question per screen, large Yes/No buttons, no typing asked of the
  * signer, and a signature box big enough for a finger on a small phone.
+ *
+ * WHAT CHANGED IN THE REBUILD
+ *
+ * This is the one screen in the app a farmer or a cooperative leader looks at
+ * themselves, over the agent's shoulder, while agreeing to something about
+ * their own data. It was also the screen with the worst defects:
+ *
+ *   The "Yes" button painted a green tick (`theme.good`) on a green fill
+ *   (`colors.primary`). The affirmative control in a legal consent flow was
+ *   a blank green rectangle with the word Yes on it and an invisible icon.
+ *
+ *   Both choices were 1.5pt-bordered `TouchableOpacity`, so the pressed
+ *   feedback was the whole control fading — on a consent tap, where the
+ *   person needs to see that their answer registered, not that the button
+ *   flickered.
+ *
+ *   The recording state was the character "●" coloured `colors.failure` and
+ *   set in the body font. A bullet glyph is not a recording indicator.
+ *
+ *   Every size came through `spMin()`, which took the smaller of the width
+ *   and height ratios — so on the 667pt and 640pt handsets this app is
+ *   actually used on, the consent notice the agent must read aloud rendered
+ *   at 0.78x: 15pt specified, about 11.7pt on screen.
+ *
+ * It is now one step per `Screen`, with a progress line, the notice in a
+ * `Card`, the questions as two deliberate full-width choices with legible
+ * icons, and the signer details on the shared `TextField`.
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
-import { AppTextField } from '../../../components/AppTextField';
-import { BaseAppBar } from '../../../components/BaseAppBar';
 import { Icon } from '../../../components/Icon';
+import { Button } from '../../../components/ui/Button';
+import { TextField } from '../../../components/ui/Field';
+import { Card, Screen, Section } from '../../../components/ui/Surface';
 import { useLocation } from '../../../core/hooks/useLocation';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { theme } from '../../../core/theme/tokens';
+import { HIT, palette, radius, space, theme } from '../../../core/theme/tokens';
 import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { showApiError } from '../../../core/utils/toast';
 import * as consentApi from '../api/consentApi';
 import { SignaturePad } from '../components/SignaturePad';
@@ -64,6 +90,7 @@ export function ConsentFlowScreen({
   onCancel,
 }: ConsentFlowProps) {
   const router = useRouter();
+  const { type } = useResponsive();
   const questions = useMemo(() => questionsFor(entityType), [entityType]);
 
   const [step, setStep] = useState<Step>('notice');
@@ -164,282 +191,465 @@ export function ConsentFlowScreen({
     voice.statement,
   ]);
 
-  // ─────────────────────────────────────────────────────────── blocked
+  const goBack = () => (onCancel ? onCancel() : router.back());
+
+  /* ───────────────────────────────────────────────────────────── blocked */
 
   if (blocked) {
     return (
-      <View style={styles.root}>
-        <BaseAppBar title="Consent" />
-        <View style={styles.centered}>
-          <Text style={styles.blockedTitle}>
-            {isCooperative ? 'Cooperative cannot be registered' : 'Farmer cannot be registered'}
+      <Screen scroll={false} title="Consent" onBack={goBack}>
+        <View style={styles.centred}>
+          <View style={styles.blockedMark}>
+            <Icon.Warning size={28} color={theme.bad} />
+          </View>
+          <Text style={[type('heading'), styles.centredTitle]}>
+            {isCooperative ? 'Cannot be registered' : 'Cannot be registered'}
           </Text>
-          <Text style={styles.blockedBody}>
+          <Text style={[type('body'), styles.centredBody]}>
             {isCooperative
               ? 'All of the required agreements are needed before a cooperative can be registered. Nothing has been saved.'
               : 'Both required agreements are needed before a farmer can be registered. Nothing has been saved.'}
           </Text>
-          <AppButton
-            text="Back"
-            onPress={() => (onCancel ? onCancel() : router.back())}
-            fullWidth
-          />
+          <Button label="Back" variant="secondary" onPress={goBack} style={styles.blockedAction} />
         </View>
-      </View>
+      </Screen>
     );
   }
 
-  // ─────────────────────────────────────────────────────────── steps
+  /* ───────────────────────────────────────────────────────────── notice */
 
-  return (
-    <View style={styles.root}>
-      <BaseAppBar title={isCooperative ? 'Cooperative consent' : 'Farmer consent'} />
+  if (step === 'notice') {
+    return (
+      <Screen
+        title={isCooperative ? 'Cooperative consent' : 'Farmer consent'}
+        onBack={goBack}
+        footer={
+          <Button label="I have read this aloud" onPress={() => setStep('questions')} />
+        }
+      >
+        <Text style={[type('title'), styles.heading]}>Read this aloud</Text>
+        <Text style={[type('body'), styles.help]}>
+          Read the notice below to the {isCooperative ? 'cooperative leader' : 'farmer'} in a
+          language they understand, then continue.
+        </Text>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {step === 'notice' && (
-          <>
-            <Text style={styles.heading}>Read this aloud</Text>
-            <Text style={styles.noticeHelp}>
-              Read the notice below to the{' '}
-              {isCooperative ? 'cooperative leader' : 'farmer'} in a language they understand,
-              then continue.
-            </Text>
-            <View style={styles.noticeBox}>
-              <Text style={styles.noticeText}>{CONSENT_NOTICE[entityType]}</Text>
-            </View>
-            <AppButton text="I have read this aloud" onPress={() => setStep('questions')} />
-          </>
+        <Card style={styles.noticeCard}>
+          <Text style={[type('body'), styles.notice]}>{CONSENT_NOTICE[entityType]}</Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  /* ─────────────────────────────────────────────────────────── questions */
+
+  if (step === 'questions' && current) {
+    return (
+      <Screen
+        title={isCooperative ? 'Cooperative consent' : 'Farmer consent'}
+        onBack={questionIndex > 0 ? () => setQuestionIndex((i) => i - 1) : goBack}
+      >
+        {/*
+          Progress as a bar as well as a count. The person being asked is
+          agreeing to several separate things one at a time and has no other
+          way to tell how much is left.
+        */}
+        <View style={styles.progress}>
+          <Text style={[type('label'), styles.progressText]}>
+            Question {questionIndex + 1} of {questions.length}
+          </Text>
+          <View style={styles.track}>
+            <View
+              style={[
+                styles.trackFill,
+                { width: `${((questionIndex + 1) / questions.length) * 100}%` },
+              ]}
+            />
+          </View>
+        </View>
+
+        <Text style={[type('heading'), styles.question]}>{current.prompt}</Text>
+
+        {current.required ? (
+          <Text style={[type('caption'), styles.requiredNote]}>
+            This one is required to register.
+          </Text>
+        ) : (
+          <Text style={[type('caption'), styles.help]}>
+            They can say no to this one and still be registered.
+          </Text>
         )}
 
-        {step === 'questions' && current && (
-          <>
-            <Text style={styles.progress}>
-              Question {questionIndex + 1} of {questions.length}
-            </Text>
-            <Text style={styles.question}>{current.prompt}</Text>
-            {!current.required && (
-              <Text style={styles.optionalNote}>
-                They can say no to this one and still be registered.
+        <View style={styles.choices}>
+          <Choice
+            tone="no"
+            label="No"
+            icon={Icon.Close}
+            onPress={() => answer(false)}
+            typeFor={type}
+          />
+          <Choice
+            tone="yes"
+            label="Yes"
+            icon={Icon.Check}
+            onPress={() => answer(true)}
+            typeFor={type}
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  /* ────────────────────────────────────────────────────────────── signer */
+
+  if (step === 'signer') {
+    return (
+      <Screen
+        title={isCooperative ? 'Cooperative consent' : 'Farmer consent'}
+        onBack={() => setStep('questions')}
+        footer={
+          <Button
+            label="Continue"
+            onPress={() => setStep(isCooperative ? 'voice' : 'signature')}
+            disabled={signerName.trim().length < 2}
+          />
+        }
+      >
+        <Text style={[type('title'), styles.heading]}>Who is agreeing?</Text>
+
+        <View style={styles.form}>
+          <TextField
+            label={isCooperative ? "Leader's name" : "Farmer's name"}
+            required
+            value={signerName}
+            onChangeText={setSignerName}
+            autoCapitalize="words"
+            textContentType="name"
+          />
+          {isCooperative && (
+            <TextField label="Role" value={signerRole} onChangeText={setSignerRole} />
+          )}
+          <TextField
+            label="Phone number"
+            icon={Icon.Phone}
+            value={signerPhone}
+            onChangeText={setSignerPhone}
+            keyboardType="phone-pad"
+          />
+          <TextField
+            label="Email address"
+            icon={Icon.Email}
+            hint="A 6-digit code is sent here to confirm the agreement. Without one, an administrator confirms it instead."
+            value={signerEmail}
+            onChangeText={setSignerEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
+          />
+        </View>
+      </Screen>
+    );
+  }
+
+  /* ─────────────────────────────────────────────────────────────── voice */
+
+  if (step === 'voice') {
+    const tooShort = Boolean(voice.statement) && !voice.isLongEnough;
+
+    return (
+      <Screen
+        title="Cooperative consent"
+        onBack={() => setStep('signer')}
+        footer={
+          <Button
+            label="Continue"
+            onPress={() => setStep('signature')}
+            disabled={!voice.permissionDenied && tooShort}
+          />
+        }
+      >
+        <Text style={[type('title'), styles.heading]}>Record the statement</Text>
+        <Text style={[type('body'), styles.help]}>
+          Ask the leader to say: &ldquo;I am {signerName || '[name]'}, leader of this
+          cooperative. I agree to the data consent.&rdquo;
+        </Text>
+
+        {voice.permissionDenied ? (
+          <Card tone="wait" style={styles.noticeCard}>
+            <View style={styles.noteRow}>
+              <Icon.Warning size={20} color={theme.wait} />
+              <Text style={[type('body'), styles.noteText]}>
+                Microphone access is off, so the statement cannot be recorded. You can continue
+                with the signature alone and record it later.
               </Text>
-            )}
-
-            <View style={styles.yesNo}>
-              <TouchableOpacity
-                style={[styles.choice, styles.choiceNo]}
-                onPress={() => answer(false)}
-                accessibilityRole="button"
-                accessibilityLabel="No"
-              >
-                <Icon.Close size={16} color={theme.textMuted} />
-                <Text style={styles.choiceText}>No</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.choice, styles.choiceYes]}
-                onPress={() => answer(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Yes"
-              >
-                <Icon.Check size={16} color={theme.good} />
-                <Text style={[styles.choiceText, styles.choiceTextYes]}>Yes</Text>
-              </TouchableOpacity>
             </View>
-
-            {questionIndex > 0 && (
-              <TouchableOpacity
-                onPress={() => setQuestionIndex((i) => i - 1)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Text style={styles.back}>Back to the previous question</Text>
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-
-        {step === 'signer' && (
-          <>
-            <Text style={styles.heading}>Who is agreeing?</Text>
-            <AppTextField
-              title={isCooperative ? "Leader's name" : "Farmer's name"}
-              value={signerName}
-              onChangeText={setSignerName}
-            />
-            {isCooperative && (
-              <AppTextField title="Role" value={signerRole} onChangeText={setSignerRole} />
-            )}
-            <AppTextField
-              title="Phone number"
-              value={signerPhone}
-              onChangeText={setSignerPhone}
-              keyboardType="phone-pad"
-            />
-            <AppTextField
-              title="Email address (optional)"
-              value={signerEmail}
-              onChangeText={setSignerEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            <Text style={styles.help}>
-              If an email address is given, a 6-digit code is sent there to confirm the
-              agreement. Without one, the consent is saved and an administrator confirms it.
-            </Text>
-
-            <AppButton
-              text="Continue"
-              onPress={() => setStep(isCooperative ? 'voice' : 'signature')}
-              disabled={signerName.trim().length < 2}
-            />
-          </>
-        )}
-
-        {step === 'voice' && (
-          <>
-            <Text style={styles.heading}>Record the statement</Text>
-            <Text style={styles.help}>
-              Ask the leader to say: &ldquo;I am {signerName || '[name]'}, leader of this
-              cooperative. I agree to the data consent.&rdquo;
-            </Text>
-
-            {voice.permissionDenied ? (
-              <View style={styles.warnBox}>
-                <Text style={styles.warnText}>
-                  Microphone access is off, so the statement cannot be recorded. You can
-                  continue with the signature alone and record it later.
-                </Text>
-              </View>
-            ) : (
+          </Card>
+        ) : (
+          <Card style={styles.noticeCard}>
+            {voice.isRecording ? (
               <View style={styles.recorder}>
-                {voice.isRecording ? (
-                  <>
-                    <Text style={styles.recordingDot}>● Recording… {voice.elapsed}s</Text>
-                    <AppButton text="Stop" onPress={() => void voice.stop()} isOutlined />
-                  </>
-                ) : voice.statement ? (
-                  <>
-                    <Text style={styles.recorded}>
-                      Recorded {voice.statement.durationSeconds}s
-                      {voice.isLongEnough ? '' : ` — needs at least ${MIN_VOICE_SECONDS}s`}
-                    </Text>
-                    <View style={styles.row}>
-                      <AppButton text="Play" onPress={voice.play} isOutlined fullWidth={false} width={120} />
-                      <AppButton
-                        text="Record again"
-                        onPress={() => void voice.start()}
-                        isOutlined
-                        fullWidth={false}
-                        width={150}
-                      />
-                    </View>
-                  </>
-                ) : (
-                  <AppButton text="Start recording" onPress={() => void voice.start()} />
-                )}
+                <View style={styles.recordingRow}>
+                  <Icon.Record size={22} color={theme.bad} />
+                  <Text style={[type('subheading'), styles.recordingText]}>
+                    Recording… {voice.elapsed}s
+                  </Text>
+                </View>
+                <Button
+                  label="Stop"
+                  icon={Icon.StopRecording}
+                  variant="secondary"
+                  onPress={() => void voice.stop()}
+                />
               </View>
-            )}
-
-            <AppButton
-              text="Continue"
-              onPress={() => setStep('signature')}
-              disabled={
-                !voice.permissionDenied && Boolean(voice.statement) && !voice.isLongEnough
-              }
-            />
-          </>
-        )}
-
-        {step === 'signature' && (
-          <>
-            <Text style={styles.heading}>Signature</Text>
-            {unableToSign ? (
-              <View style={styles.warnBox}>
-                <Text style={styles.warnText}>
-                  Marked as unable to sign. The consent will be saved with the recorded
-                  statement and the details entered.
-                </Text>
+            ) : voice.statement ? (
+              <View style={styles.recorder}>
+                <View style={styles.recordingRow}>
+                  {tooShort ? (
+                    <Icon.Warning size={22} color={theme.wait} />
+                  ) : (
+                    <Icon.Ok size={22} color={theme.good} />
+                  )}
+                  <Text
+                    style={[
+                      type('subheading'),
+                      styles.recordedText,
+                      tooShort && styles.recordedShort,
+                    ]}
+                  >
+                    {tooShort
+                      ? `${voice.statement.durationSeconds}s — needs at least ${MIN_VOICE_SECONDS}s`
+                      : `Recorded ${voice.statement.durationSeconds}s`}
+                  </Text>
+                </View>
+                <View style={styles.recorderActions}>
+                  <Button
+                    label="Play"
+                    icon={Icon.Play}
+                    variant="secondary"
+                    onPress={voice.play}
+                    style={styles.half}
+                  />
+                  <Button
+                    label="Record again"
+                    icon={Icon.Record}
+                    variant="secondary"
+                    onPress={() => void voice.start()}
+                    style={styles.half}
+                  />
+                </View>
               </View>
             ) : (
-              <SignaturePad
-                label={`Ask the ${isCooperative ? 'leader' : 'farmer'} to sign below`}
-                onChange={(hasSignature) => {
-                  if (!hasSignature) setSignatureSvg(null);
-                }}
-                onCapture={setSignatureSvg}
+              <Button
+                label="Start recording"
+                icon={Icon.Record}
+                onPress={() => void voice.start()}
               />
             )}
-
-            <TouchableOpacity
-              onPress={() => {
-                setUnableToSign((v) => !v);
-                setSignatureSvg(null);
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Text style={styles.back}>
-                {unableToSign ? 'They can sign after all' : 'They are unable to sign'}
-              </Text>
-            </TouchableOpacity>
-
-            <AppButton
-              text="Save consent"
-              onPress={() => void submit()}
-              disabled={!requiredItemsAgreed(entityType, answers) || (!signatureSvg && !unableToSign)}
-            />
-          </>
+          </Card>
         )}
+      </Screen>
+    );
+  }
 
-        {step === 'submitting' && (
-          <View style={styles.centered}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.help}>Saving consent…</Text>
+  /* ─────────────────────────────────────────────────────────── signature */
+
+  if (step === 'signature') {
+    const canSave =
+      requiredItemsAgreed(entityType, answers) && (Boolean(signatureSvg) || unableToSign);
+
+    return (
+      <Screen
+        title="Signature"
+        onBack={() => setStep(isCooperative ? 'voice' : 'signer')}
+        footer={
+          <Button label="Save consent" onPress={() => void submit()} disabled={!canSave} />
+        }
+      >
+        <Text style={[type('title'), styles.heading]}>Signature</Text>
+
+        {unableToSign ? (
+          <Card tone="wait" style={styles.noticeCard}>
+            <View style={styles.noteRow}>
+              <Icon.Info size={20} color={theme.wait} />
+              <Text style={[type('body'), styles.noteText]}>
+                Marked as unable to sign. The consent will be saved with the recorded statement
+                and the details entered.
+              </Text>
+            </View>
+          </Card>
+        ) : (
+          <View style={styles.pad}>
+            <SignaturePad
+              label={`Ask the ${isCooperative ? 'leader' : 'farmer'} to sign below`}
+              onChange={(hasSignature) => {
+                if (!hasSignature) setSignatureSvg(null);
+              }}
+              onCapture={setSignatureSvg}
+            />
           </View>
         )}
-      </ScrollView>
-    </View>
+
+        <Section title="If they cannot sign">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: unableToSign }}
+            onPress={() => {
+              setUnableToSign((v) => !v);
+              setSignatureSvg(null);
+            }}
+            style={({ pressed }) => [styles.toggle, pressed && styles.togglePressed]}
+          >
+            <Icon.Signature size={20} color={theme.textMuted} />
+            <Text style={[type('subheading'), styles.toggleText]}>
+              {unableToSign ? 'They can sign after all' : 'They are unable to sign'}
+            </Text>
+          </Pressable>
+        </Section>
+      </Screen>
+    );
+  }
+
+  /* ────────────────────────────────────────────────────────── submitting */
+
+  return (
+    <Screen scroll={false} title="Consent">
+      <View style={styles.centred}>
+        <ActivityIndicator color={theme.actionPrimary} size="large" />
+        <Text style={[type('body'), styles.centredBody]}>Saving consent…</Text>
+      </View>
+    </Screen>
+  );
+}
+
+/* ────────────────────────────────────────────────────────── the Yes / No */
+
+/**
+ * One of the two answers.
+ *
+ * Both are the same size and the same shape: this is a question, not a form
+ * with a recommended answer, and making "Yes" the heavier control would be
+ * leading the person being asked. What separates them is the icon and the
+ * border — "Yes" carries the brand green, "No" is neutral — and the pressed
+ * state is a fill change, so a tap is visibly received.
+ */
+function Choice({
+  tone,
+  label,
+  icon: Glyph,
+  onPress,
+  typeFor,
+}: {
+  tone: 'yes' | 'no';
+  label: string;
+  icon: (p: { size?: number; color?: string }) => React.ReactNode;
+  onPress: () => void;
+  typeFor: ReturnType<typeof useResponsive>['type'];
+}) {
+  const yes = tone === 'yes';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choice,
+        yes ? styles.choiceYes : styles.choiceNo,
+        pressed && (yes ? styles.choiceYesPressed : styles.choiceNoPressed),
+      ]}
+    >
+      <Glyph size={28} color={yes ? theme.good : theme.textMuted} />
+      <Text style={[typeFor('heading'), styles.choiceText, yes && styles.choiceTextYes]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  body: { padding: r(20), gap: h(16), paddingBottom: h(48) },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: r(24), gap: h(16) },
+  heading: { fontFamily: fontWeights.bold, color: theme.text, marginTop: space.md },
+  help: { color: theme.textMuted, marginTop: space.sm },
 
-  heading: { fontSize: spMin(20), fontFamily: fontWeights.bold, color: colors.black },
-  progress: { fontSize: spMin(13), fontFamily: fontWeights.medium, color: colors.secondaryTextColor },
-  question: { fontSize: spMin(19), fontFamily: fontWeights.semiBold, color: colors.black, lineHeight: spMin(28) },
-  optionalNote: { fontSize: spMin(13), fontFamily: fontWeights.regular, color: colors.secondaryTextColor },
-  help: { fontSize: spMin(13), fontFamily: fontWeights.regular, color: colors.secondaryTextColor, lineHeight: spMin(20) },
-  back: { fontSize: spMin(14), fontFamily: fontWeights.medium, color: colors.primary, textAlign: 'center', paddingVertical: h(8) },
+  noticeCard: { marginTop: space.lg },
+  notice: { color: theme.text },
 
-  noticeHelp: { fontSize: spMin(14), fontFamily: fontWeights.regular, color: colors.secondaryTextColor, lineHeight: spMin(21) },
-  noticeBox: { backgroundColor: colors.white, borderRadius: r(12), borderWidth: 1, borderColor: colors.border, padding: r(16) },
-  noticeText: { fontSize: spMin(15), fontFamily: fontWeights.regular, color: colors.black, lineHeight: spMin(24) },
+  noteRow: { flexDirection: 'row', gap: space.md, alignItems: 'flex-start' },
+  noteText: { flex: 1, color: theme.text },
 
-  yesNo: { flexDirection: 'row', gap: r(14), marginTop: h(8) },
+  /* questions */
+  progress: { marginTop: space.md, gap: space.sm },
+  progressText: { color: theme.textMuted, fontFamily: fontWeights.medium },
+  track: {
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: palette.surfaceSunken,
+    overflow: 'hidden',
+  },
+  trackFill: { height: 4, borderRadius: radius.full, backgroundColor: theme.actionPrimary },
+
+  question: { fontFamily: fontWeights.semiBold, color: theme.text, marginTop: space.lg },
+  requiredNote: { color: theme.textMuted, marginTop: space.sm },
+
+  choices: { flexDirection: 'row', gap: space.md, marginTop: space.xl },
   choice: {
     flex: 1,
-    paddingVertical: h(28),
-    borderRadius: r(14),
+    minHeight: 112,
+    borderRadius: radius.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    gap: h(6),
+    gap: space.sm,
   },
-  choiceNo: { borderColor: colors.border, backgroundColor: colors.white },
-  choiceYes: { borderColor: colors.primary, backgroundColor: colors.primary },
-  choiceIcon: { fontSize: spMin(26), color: colors.black },
-  choiceIconYes: { color: colors.white },
-  choiceText: { fontSize: spMin(17), fontFamily: fontWeights.bold, color: colors.black },
-  choiceTextYes: { color: colors.white },
+  choiceNo: { borderColor: theme.borderStrong, backgroundColor: theme.surface },
+  choiceNoPressed: { backgroundColor: palette.surfaceSunken },
+  choiceYes: { borderColor: palette.forest200, backgroundColor: theme.goodSoft },
+  choiceYesPressed: { backgroundColor: palette.forest100 },
+  choiceText: { fontFamily: fontWeights.semiBold, color: theme.text },
+  choiceTextYes: { color: palette.forest700 },
 
-  recorder: { gap: h(12), alignItems: 'stretch' },
-  recordingDot: { fontSize: spMin(16), fontFamily: fontWeights.semiBold, color: colors.failure, textAlign: 'center' },
-  recorded: { fontSize: spMin(15), fontFamily: fontWeights.medium, color: colors.black, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: r(12), justifyContent: 'center' },
+  /* signer */
+  form: { marginTop: space.lg, gap: space.base },
 
-  warnBox: { backgroundColor: colors.secondary, borderRadius: r(12), padding: r(14) },
-  warnText: { fontSize: spMin(14), fontFamily: fontWeights.regular, color: colors.secondaryDeep, lineHeight: spMin(21) },
+  /* voice */
+  recorder: { gap: space.base },
+  recordingRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  recordingText: { color: theme.bad, fontFamily: fontWeights.semiBold },
+  recordedText: { flex: 1, color: theme.text, fontFamily: fontWeights.medium },
+  recordedShort: { color: theme.wait },
+  recorderActions: { flexDirection: 'row', gap: space.sm },
+  half: { flex: 1 },
 
-  blockedTitle: { fontSize: spMin(20), fontFamily: fontWeights.bold, color: colors.black, textAlign: 'center' },
-  blockedBody: { fontSize: spMin(15), fontFamily: fontWeights.regular, color: colors.secondaryTextColor, textAlign: 'center', lineHeight: spMin(23) },
+  /* signature */
+  pad: { marginTop: space.lg },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: HIT,
+    paddingHorizontal: space.base,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
+  },
+  togglePressed: { backgroundColor: palette.surfaceSunken },
+  toggleText: { flex: 1, color: theme.text, fontFamily: fontWeights.medium },
+
+  /* blocked and submitting */
+  centred: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.base,
+    paddingHorizontal: space.lg,
+  },
+  blockedMark: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.full,
+    backgroundColor: theme.badSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centredTitle: { fontFamily: fontWeights.bold, color: theme.text, textAlign: 'center' },
+  centredBody: { color: theme.textMuted, textAlign: 'center' },
+  blockedAction: { marginTop: space.lg, alignSelf: 'stretch', maxWidth: 320 },
 });

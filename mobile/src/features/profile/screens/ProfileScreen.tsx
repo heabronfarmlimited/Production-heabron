@@ -16,17 +16,19 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AuthBackButton } from '../../../components/BaseAppBar';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
 import { Icon } from '../../../components/Icon';
 import { SkeletonCard } from '../../../components/Skeleton';
+import { Button } from '../../../components/ui/Button';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
+import { r, spMin } from '../../../core/theme/responsive';
+import { space } from '../../../core/theme/tokens';
 import { theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 import { titleCase } from '../../../core/utils/format';
 import { PersonIcon } from '../../auth/components/FieldIcons';
 import { useLogout, useMe } from '../../auth/hooks/useAuth';
@@ -61,22 +63,19 @@ export function ProfileScreen() {
     <AppSkeleton
       firstLoad={isLoading && !user ? <SkeletonCard rows={5} /> : null}
       appBarLeading={<AuthBackButton />}
-      appBarActions={
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="More options"
-          hitSlop={8}
-          onPress={() => setShowDelete(true)}
-          style={styles.menuButton}
-        >
-          <Text style={styles.menuGlyph}>⋮</Text>
-        </Pressable>
-      }
+      /*
+        The overflow menu is gone.
+        It was a '⋮' character whose ONLY item was "Delete my account" —
+        the single most destructive action in the app, behind an unlabelled
+        glyph, one tap from the back button. It is now a named row at the
+        foot of the screen, under a heading that says what it does.
+      */
+      appBarActions={null}
       scrollable
     >
-      <Text style={styles.sectionHeading}>Profile Settings</Text>
+      <Text style={styles.sectionHeading}>Your profile</Text>
 
-      <View style={{ height: h(20) }} />
+      <View style={{ height: space.lg }} />
 
       <View style={styles.avatarWrap}>
         {user?.avatarUrl ? (
@@ -96,11 +95,17 @@ export function ProfileScreen() {
         )}
       </View>
 
-      <View style={{ height: h(28) }} />
+      {/* The agent's own ID — every record they file carries it, and
+          support asks for it before anything else. */}
+      {user?.publicId ? (
+        <Text style={styles.publicId}>{user.publicId}</Text>
+      ) : null}
 
-      <Text style={styles.label}>Personal Information</Text>
+      <View style={{ height: space.xl }} />
 
-      <View style={{ height: h(12) }} />
+      <Text style={styles.label}>Your details</Text>
+
+      <View style={{ height: space.md }} />
 
       <View style={styles.card}>
         {items.map((item, index) => (
@@ -113,22 +118,20 @@ export function ProfileScreen() {
         ))}
       </View>
 
-      <View style={{ height: h(20) }} />
+      <View style={{ height: space.base }} />
 
-      <Pressable
-        accessibilityRole="button"
-        style={styles.editRow}
+      <Button
+        label="Edit profile"
+        variant="secondary"
+        icon={Icon.Edit}
         onPress={() => router.push(routes.profileEdit)}
-      >
-        <Text style={styles.editText}>Edit profile</Text>
-        <Icon.Edit size={18} color={theme.actionPrimary} />
-      </Pressable>
+      />
 
-      <View style={{ height: h(20) }} />
+      <View style={{ height: space.lg }} />
 
       {bankLoading ? (
         <View style={styles.bankCardNeutral}>
-          <Text style={styles.bankTitle}>Loading bank details…</Text>
+          <Text style={styles.bankTitle}>Loading your bank account…</Text>
         </View>
       ) : (
         <Pressable
@@ -143,40 +146,64 @@ export function ProfileScreen() {
           )}
           <View style={styles.bankText}>
             <Text style={[styles.bankTitle, !hasBank && styles.bankTitleWarning]}>
-              {hasBank ? 'Update Bank Details' : 'Add Bank Details'}
+              {hasBank ? 'Bank account' : 'Add your bank account'}
             </Text>
             <Text
               style={[styles.bankSubtitle, !hasBank && styles.bankSubtitleWarning]}
             >
               {hasBank
-                ? `${bankAccount?.bankName} • ****${last4}`
-                : 'Required to request financing'}
+                ? `${bankAccount?.bankName} ending ${last4}`
+                : 'Heabron cannot pay you until this is set'}
             </Text>
           </View>
         </Pressable>
       )}
 
-      <View style={{ height: h(40) }} />
+      <View style={{ height: space.xxl }} />
 
-      <AppButton
-        text="Logout"
-        height={56}
-        borderRadius={28}
+      <Button
+        label="Sign out"
+        variant="secondary"
+        icon={Icon.SignOut}
         loading={loggingOut}
         onPress={() => setShowLogout(true)}
         testID="profile-logout"
       />
 
-      <View style={{ height: h(24) }} />
+      <View style={{ height: space.xxl }} />
+
+      {/*
+        Named, and last.
+        This used to be the only item in a '⋮' menu at the top of the
+        screen. A permanent deletion of every farmer and cooperative the
+        agent has recorded should not be reachable by tapping an
+        unlabelled glyph; it should be somewhere you have to scroll to and
+        read a heading over.
+      */}
+      <Text style={styles.dangerHeading}>Close this account</Text>
+      <Text style={styles.dangerBody}>
+        Deletes every cooperative and farmer record you have entered, permanently. Heabron
+        cannot undo it.
+      </Text>
+      <View style={{ height: space.md }} />
+      <Button
+        label="Delete my account"
+        variant="danger"
+        icon={Icon.Delete}
+        onPress={() => setShowDelete(true)}
+        testID="profile-delete-account"
+      />
+
+      <View style={{ height: space.xl }} />
 
       <ConfirmSheet
         visible={showLogout}
-        title="Logout"
+        title="Sign out?"
         message={
-          'Are you sure you want to log out of your account? You’ll need to sign in again to access your dashboard, activities, and company updates. Any unsaved changes may be lost.'
+          'You will need your email and password to sign back in. Anything still waiting to upload stays on this phone.'
         }
         cancelText="Cancel"
-        confirmText="Logout"
+        confirmText="Sign out"
         onCancel={() => setShowLogout(false)}
         onConfirm={() => {
           setShowLogout(false);
@@ -187,8 +214,8 @@ export function ProfileScreen() {
       <ConfirmSheet
         visible={showDelete}
         destructive
-        title="Delete My Account"
-        message="This action will delete all Cooperation, Farmer and associated data permanently"
+        title="Delete my account"
+        message="Every cooperative, farmer and record you have entered is deleted permanently. This cannot be undone."
         /**
          * Typing the agent's own full name is required to confirm — the Dart
          * sheet asked for it ('Enter Agent’s Fullname to continue') but
@@ -199,7 +226,7 @@ export function ProfileScreen() {
         confirmationPlaceholder="Enter agent’s full name"
         expectedConfirmation={user?.fullName ?? ''}
         cancelText="Cancel"
-        confirmText="Yes, delete account"
+        confirmText="Delete permanently"
         loading={deleting}
         onCancel={() => setShowDelete(false)}
         onConfirm={() => {
@@ -231,21 +258,28 @@ function ProfileItem({
 }
 
 const styles = StyleSheet.create({
+  publicId: {
+    ...staticType('caption'),
+    color: theme.textMuted,
+    textAlign: 'center',
+    marginTop: space.sm,
+    fontVariant: ['tabular-nums'],
+  },
+  dangerHeading: {
+    ...staticType('subheading'),
+    fontFamily: fontWeights.semiBold,
+    color: theme.text,
+  },
+  dangerBody: {
+    ...staticType('caption'),
+    color: theme.textMuted,
+    marginTop: space.xxs,
+  },
   sectionHeading: {
     ...textTheme.titleMedium,
     fontSize: spMin(20),
     fontFamily: fontWeights.semiBold,
     fontWeight: '600',
-  },
-  menuButton: {
-    width: r(32),
-    height: r(32),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuGlyph: {
-    fontSize: spMin(22),
-    color: colors.black,
   },
   avatarWrap: {
     alignSelf: 'center',
@@ -294,17 +328,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     flexShrink: 1,
     textAlign: 'right',
-  },
-  editRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: r(6),
-  },
-  editText: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
   },
   editGlyph: {
     fontSize: spMin(14),

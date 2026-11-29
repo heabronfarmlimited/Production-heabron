@@ -16,10 +16,9 @@ import { useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../core/theme/colors';
-import { r, spMin } from '../core/theme/responsive';
-import { theme } from '../core/theme/tokens';
-import { fontWeights, textTheme } from '../core/theme/typography';
+import { palette, radius, space, theme } from '../core/theme/tokens';
+import { fontWeights } from '../core/theme/typography';
+import { staticType } from '../core/theme/useResponsive';
 
 import { Icon } from './Icon';
 
@@ -82,7 +81,7 @@ export function DateField({
       {title ? (
         <View style={styles.titleRow}>
           <Text style={styles.title}>{title}</Text>
-          {hasRequired ? <Text style={styles.required}> *</Text> : null}
+          {hasRequired ? <Text style={styles.required}>Required</Text> : null}
         </View>
       ) : null}
 
@@ -93,10 +92,11 @@ export function DateField({
         accessibilityValue={{ text: display || 'not set' }}
         disabled={!enabled}
         onPress={() => setOpen(true)}
-        style={[
+        style={({ pressed }) => [
           styles.field,
           Boolean(error) && styles.fieldError,
           !enabled && styles.fieldDisabled,
+          pressed && enabled && styles.fieldPressed,
         ]}
       >
         <Text style={[styles.value, !display && styles.placeholder]} numberOfLines={1}>
@@ -119,9 +119,12 @@ export function DateField({
       </Pressable>
 
       {error ? (
-        <Text style={styles.error} numberOfLines={2}>
-          {error}
-        </Text>
+        <View style={styles.errorRow}>
+          <Icon.Warning size={14} color={theme.bad} />
+          <Text style={styles.error} numberOfLines={2}>
+            {error}
+          </Text>
+        </View>
       ) : null}
 
       {open ? (
@@ -149,57 +152,36 @@ function parseValue(value?: string): Date | null {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
+  container: { alignSelf: 'stretch' },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: r(8),
+    alignItems: 'baseline',
+    gap: space.sm,
+    marginBottom: space.sm,
   },
-  title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-  },
-  required: {
-    color: colors.failure,
-    fontFamily: fontWeights.bold,
-    fontWeight: '700',
-  },
+  title: { ...staticType('label'), fontFamily: fontWeights.medium, color: theme.text },
+  // "Required" in words rather than a red asterisk, which made every
+  // required field look like it had already failed validation.
+  required: { ...staticType('caption'), fontFamily: fontWeights.regular, color: theme.textMuted },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: space.sm,
     borderWidth: 1,
-    borderColor: colors.grey,
-    borderRadius: r(8),
-    backgroundColor: colors.white,
-    paddingHorizontal: r(10),
-    paddingVertical: r(16),
-    minHeight: r(52),
+    borderColor: theme.border,
+    borderRadius: radius.sm,
+    backgroundColor: theme.surface,
+    paddingHorizontal: space.md,
+    minHeight: 52,
   },
-  fieldError: {
-    borderColor: colors.failure,
-  },
-  fieldDisabled: {
-    backgroundColor: colors.secondary100,
-  },
-  value: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(16),
-    flex: 1,
-    marginRight: r(8),
-  },
-  placeholder: {
-    color: colors.grey,
-  },
-  clear: {
-    padding: r(2),
-  },
-  error: {
-    ...textTheme.bodySmall,
-    color: colors.failure,
-    fontSize: spMin(12),
-    marginTop: r(4),
-  },
+  // The error reddens AND thickens the border: the old version only changed
+  // the colour, and a 1pt colour shift is easy to scroll past on a long form.
+  fieldError: { borderColor: theme.bad, borderWidth: 1.5 },
+  fieldDisabled: { backgroundColor: palette.surfaceSunken },
+  fieldPressed: { backgroundColor: palette.surfaceSunken },
+  value: { ...staticType('body'), flex: 1, color: theme.text },
+  placeholder: { color: theme.textFaint },
+  clear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  error: { ...staticType('caption'), flex: 1, color: theme.bad },
 });

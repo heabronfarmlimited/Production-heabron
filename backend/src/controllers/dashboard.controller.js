@@ -541,11 +541,19 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
   };
-  const add = (map, key, value, qty = 0) => {
-    const row = map.get(key) || { value: 0, quantity: 0, orders: 0 };
+  /*
+    `orders` counts DISTINCT orders, not rows added.
+
+    The card says "₦14,200,000 across 196 orders". One order carrying two
+    lines of the same product — a farmer buying two pack sizes — would have
+    counted twice, and the page would have claimed more customers for that
+    product than there were.
+  */
+  const add = (map, key, value, qty = 0, orderId = null) => {
+    const row = map.get(key) || { value: 0, quantity: 0, orderIds: new Set() };
     row.value += value;
     row.quantity += qty;
-    row.orders += 1;
+    if (orderId) row.orderIds.add(orderId);
     map.set(key, row);
   };
 
@@ -593,10 +601,10 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
     const state = o.farmer_id
       ? farmerById.get(o.farmer_id)?.state
       : coopById.get(o.cooperative_id)?.state;
-    add(byState, state || 'Not recorded', amount);
+    add(byState, state || 'Not recorded', amount, 0, o.id);
 
     const crop = o.farmer_id ? cropOf(farmerById.get(o.farmer_id)) : null;
-    add(byCrop, crop || 'Not recorded', amount);
+    add(byCrop, crop || 'Not recorded', amount, 0, o.id);
   }
 
   /*
@@ -616,13 +624,18 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
     // `name_at_order` is what the product was called when it was sold, and
     // it is the right label: a product renamed last month must not rewrite
     // the history of what was bought under the old name.
-    add(byProduct, it.name_at_order || product?.name || 'Unnamed product', value, qty);
-    add(byCategory, product?.category || 'other', value, qty);
+    add(byProduct, it.name_at_order || product?.name || 'Unnamed product', value, qty, it.order_id);
+    add(byCategory, product?.category || 'other', value, qty, it.order_id);
   }
 
   const rank = (map, limit) =>
     [...map.entries()]
-      .map(([label, v]) => ({ label, value: Math.round(v.value * 100) / 100, quantity: Math.round(v.quantity * 100) / 100, orders: v.orders }))
+      .map(([label, v]) => ({
+        label,
+        value: Math.round(v.value * 100) / 100,
+        quantity: Math.round(v.quantity * 100) / 100,
+        orders: v.orderIds.size,
+      }))
       .sort((a, b) => b.value - a.value)
       .slice(0, limit);
 

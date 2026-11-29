@@ -227,6 +227,23 @@ test('sales are split by state, crop, product and category', async () => {
   assert.equal(out.charts.byCategory[0].label, 'fertiliser');
 });
 
+test('two lines of the same product in one order is one order', async () => {
+  // The card says "across N orders". A farmer buying two pack sizes of the
+  // same fertiliser in a single order is one customer, not two, and
+  // counting rows would claim more reach for that product than there was.
+  const out = await run({
+    orders: [order({ id: 'o-1', total_amount: 90000 })],
+    items: [
+      { order_id: 'o-1', name_at_order: 'NPK', quantity: 5, unit_price: 10000, line_total: 50000, supplier_products: { name: 'NPK', category: 'fertiliser' } },
+      { order_id: 'o-1', name_at_order: 'NPK', quantity: 4, unit_price: 10000, line_total: 40000, supplier_products: { name: 'NPK', category: 'fertiliser' } },
+    ],
+  });
+
+  assert.equal(out.charts.byProduct[0].orders, 1);
+  assert.equal(out.charts.byProduct[0].value, 90000, 'both lines still count towards the money');
+  assert.equal(out.charts.byProduct[0].quantity, 9);
+});
+
 test('a product renamed later does not rewrite what was sold', async () => {
   // `name_at_order` is the label the farmer actually bought under. Reading
   // through to the product would relabel last season's sales.

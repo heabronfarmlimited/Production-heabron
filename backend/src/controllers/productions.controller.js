@@ -107,7 +107,7 @@ async function list(req, res) {
   const sb = supabaseAdmin();
   const { page, pageSize, from, to } = parsePagination(req.query);
   const { farmerId, crop, season, status } = req.query;
-  let q = sb.from('seasonal_productions').select('*, farmers(id, full_name)', { count: 'exact' });
+  let q = sb.from('seasonal_productions').select('*, farmers(id, public_id, full_name)', { count: 'exact' });
   if (farmerId) q = q.eq('farmer_id', farmerId);
   if (crop) q = q.eq('crop', crop);
   if (season) q = q.eq('season', season);
@@ -124,7 +124,7 @@ async function getById(req, res) {
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from('seasonal_productions')
-    .select('*, farmers(id, full_name, created_by_agent_id, cooperative_id)')
+    .select('*, farmers(id, public_id, full_name, created_by_agent_id, cooperative_id)')
     .eq('id', req.params.productionId)
     .maybeSingle();
   if (error) throw error;
@@ -217,7 +217,7 @@ async function verify(req, res) {
   const { decision, verificationNotes } = req.body;
   const { data: prod, error: readErr } = await sb
     .from('seasonal_productions')
-    .select('*, farmers(id, full_name, created_by_agent_id)')
+    .select('*, farmers(id, public_id, full_name, created_by_agent_id)')
     .eq('id', req.params.productionId)
     .maybeSingle();
   if (readErr) throw readErr;

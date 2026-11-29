@@ -15,7 +15,7 @@ async function list(req, res) {
   const { cooperativeId, search, farmerId, startDate, endDate } = req.query;
 
   let q = sb.from('produce_deliveries').select(
-    `*, farmers!inner(id, full_name, cooperative_id), cooperatives(id, name)`,
+    `*, farmers!inner(id, public_id, full_name, cooperative_id), cooperatives(id, public_id, name)`,
     { count: 'exact' }
   );
 
@@ -108,7 +108,7 @@ async function getById(req, res) {
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from('produce_deliveries')
-    .select(`*, farmers(id, full_name), cooperatives(id, name)`)
+    .select(`*, farmers(id, public_id, full_name), cooperatives(id, public_id, name)`)
     .eq('id', req.params.deliveryId)
     .maybeSingle();
   if (error) throw error;

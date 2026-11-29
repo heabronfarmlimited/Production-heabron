@@ -4,7 +4,7 @@ import { Ban, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, EmptyState } from '@/components/ui/Card';
+import { Card, Code, EmptyState } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Textarea } from '@/components/ui/Input';
@@ -70,6 +70,7 @@ export default function RepaymentsPage() {
       render: (r) => (
         <div className="min-w-0">
           <p className="font-medium text-ink truncate">{r.farmers?.full_name || '—'}</p>
+          {r.farmers?.public_id && <Code value={r.farmers.public_id} className="text-xs" />}
           <p className="text-xs text-smoke truncate">
             {r.financing_requests?.cooperatives?.name || '—'}
           </p>

@@ -29,6 +29,29 @@ export function formatNumber(n) {
  * on every unscored row, and `x.toFixed(1)` threw on the string form.
  * Returns an em-dash for anything that isn't a finite number.
  */
+
+/**
+ * A list, whatever the API sent.
+ *
+ * `x || []` is only a guard against null — handed a string or an object it
+ * passes them straight through to `.map`, which throws, and React unmounts
+ * the page into the error boundary. The person sees "Something went wrong"
+ * for a whole screen because one embedded relation came back in the other
+ * shape.
+ *
+ * That is not hypothetical with PostgREST: an embed is an array for a to-many
+ * relation and a bare object for a to-one, and which one you get depends on
+ * the foreign keys it infers. Add a unique constraint and a list of prices
+ * silently becomes a single price. Use this anywhere the array came from a
+ * response rather than from code in this repo.
+ */
+export function asRows(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Returns an em-dash for anything that isn't a finite number.
+ */
 export function formatScore(n, digits = 1) {
   const num = Number(n);
   if (n === null || n === undefined || n === '' || !Number.isFinite(num)) return '—';

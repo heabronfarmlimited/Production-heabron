@@ -77,7 +77,7 @@ async function search(req, res) {
     // simply returned no farmers and looked like "no matches". The name filter
     // now runs in the database for each branch and the two result sets are
     // merged, so no id list is ever built.
-    const columns = `id, full_name, state, lga, credit_score, credit_tier, cooperatives(name)`;
+    const columns = `id, public_id, full_name, state, lga, credit_score, credit_tier, cooperatives(id, public_id, name)`;
     const byId = new Map();
 
     if (coopIds.size > 0) {
@@ -125,7 +125,7 @@ async function portfolio(req, res) {
 
   const { data: financings, error: finErr } = await sb
     .from('financing_requests')
-    .select(`*, cooperatives(id, name, state, lga, cooperative_credit_scores(*))`)
+    .select(`*, cooperatives(id, public_id, name, state, lga, cooperative_credit_scores(*))`)
     .eq('forwarded_to_partner_id', partnerId)
     .limit(2000);
   if (finErr) throw finErr;
@@ -196,7 +196,7 @@ async function watchlist(req, res) {
 
   const { data, error } = await sb
     .from('cooperative_credit_scores')
-    .select(`*, cooperatives(id, name, state, lga)`)
+    .select(`*, cooperatives(id, public_id, name, state, lga)`)
     .in('cooperative_id', [...coopIds])
     .in('cooperative_tier', ['C', 'D'])
     .order('average_score', { ascending: true })
@@ -342,8 +342,21 @@ async function browseCooperatives(req, res) {
       : row.cooperative_credit_scores;
     return {
       ...row,
-      average_score: cs?.average_score ?? 0,
-      cooperative_tier: cs?.cooperative_tier || 'D',
+      /*
+        NULL WHERE THERE IS NO SCORE ROW, NOT ZERO AND NOT 'D'.
+
+        `|| 'D'` gave every cooperative Heabron has not scored yet the worst
+        grade the platform issues, on a lender's browse screen, from no
+        assessment at all. The card already says "Not yet scored" for a
+        missing average — so it was printing "Not yet scored" beside a Grade D
+        pill and contradicting itself in the same tile.
+
+        A tier of null is what `TierPill` renders as "Not yet scored", so the
+        two halves of the card now agree. The counts stay 0, which is the
+        truth: no farmers have been scored.
+      */
+      average_score: cs?.average_score ?? null,
+      cooperative_tier: cs?.cooperative_tier || null,
       total_farmers: cs?.total_farmers ?? 0,
       scored_farmers: cs?.scored_farmers ?? 0,
     };
@@ -363,7 +376,7 @@ async function browseFarmers(req, res) {
   }
 
   let q = sb.from('farmers').select(
-    `*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
+    `*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
     { count: 'exact' }
   );
   q = q.in('id', [...scope.farmerIds]);
@@ -405,7 +418,7 @@ async function browseCooperativeFarmers(req, res) {
   const { count, data, error } = await sb
     .from('farmers')
     .select(
-      `*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
+      `*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
       { count: 'exact' }
     )
     .eq('cooperative_id', req.params.cooperativeId)

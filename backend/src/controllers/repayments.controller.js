@@ -51,7 +51,7 @@ async function list(req, res) {
   const { startDate, endDate, farmerId, voided } = req.query;
 
   let q = sb.from('repayment_records').select(
-    `*, farmers(id, full_name), financing_requests(id, loan_amount, cooperative_id, cooperatives(name))`,
+    `*, farmers(id, public_id, full_name), financing_requests(id, loan_amount, cooperative_id, cooperatives(id, public_id, name))`,
     { count: 'exact' }
   );
   if (req.user.role === 'field_agent') q = q.eq('recorded_by_agent_id', req.user.userId);
@@ -79,7 +79,7 @@ async function create(req, res) {
   // Fetch financing request — without the broken PostgREST embed.
   const { data: financing, error: fErr } = await sb
     .from('financing_requests')
-    .select('*, cooperatives(name)')
+    .select('*, cooperatives(public_id, name)')
     .eq('id', body.financingRequestId)
     .maybeSingle();
   if (fErr) {
@@ -266,7 +266,7 @@ async function getById(req, res) {
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from('repayment_records')
-    .select(`*, farmers(id, full_name), financing_requests(id, loan_amount, cooperative_id, cooperatives(name))`)
+    .select(`*, farmers(id, public_id, full_name), financing_requests(id, loan_amount, cooperative_id, cooperatives(id, public_id, name))`)
     .eq('id', req.params.repaymentId)
     .maybeSingle();
   if (error) throw error;

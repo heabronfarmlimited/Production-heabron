@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { DataTable } from '@/components/ui/DataTable';
-import { formatNaira, formatDate } from '@/lib/utils';
+import { asRows, formatDate, formatNaira } from '@/lib/utils';
 
 /**
  * The numbers behind every loan limit.
@@ -47,7 +47,7 @@ export default function LoanSettingsPage() {
   // the effect below depends on it. useMemo keeps the identity stable so the
   // draft is not reset under the person typing into it on every re-render —
   // which is what listing `data` and ignoring `settings` was papering over.
-  const settings = useMemo(() => data?.settings || [], [data]);
+  const settings = useMemo(() => asRows(data?.settings), [data]);
 
   // The draft starts as whatever is saved, and only the fields actually
   // touched are sent — so two administrators editing different figures on
@@ -317,7 +317,7 @@ export default function LoanSettingsPage() {
 
       {addingCost && (
         <InputCostDialog
-          existing={data?.inputCosts || []}
+          existing={asRows(data?.inputCosts)}
           onClose={() => setAddingCost(false)}
           onSaved={() => {
             setAddingCost(false);

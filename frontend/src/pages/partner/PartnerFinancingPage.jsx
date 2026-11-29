@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
-import { EmptyState, StatusPill, TierPill } from '@/components/ui/Card';
+import { Code, EmptyState, StatusPill, TierPill } from '@/components/ui/Card';
 import { Card } from '@/components/ui/Card';
 import { formatNaira, relativeTime, humanize, formatScore } from '@/lib/utils';
 import { statusTabs } from '@/lib/statuses';
@@ -76,6 +76,9 @@ export default function PartnerFinancingPage() {
           { key: 'cooperative', label: 'Cooperative', render: (r) => (
             <div>
               <p className="font-semibold">{r.cooperatives?.name || 'Unknown cooperative'}</p>
+              {(r.farmers?.public_id || r.cooperatives?.public_id) && (
+                <Code value={r.farmers?.public_id || r.cooperatives?.public_id} className="text-xs" />
+              )}
               {/* `|| '—'` turned a real score of 0 into an em-dash and a null
                   one into "score —"; formatScore distinguishes the two. */}
               <p className="text-xs text-smoke">Avg score {formatScore(r.cooperatives?.average_credit_score)}</p>

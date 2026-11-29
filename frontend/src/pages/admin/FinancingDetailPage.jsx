@@ -65,7 +65,12 @@ export default function FinancingDetailPage() {
 
       <PageHeader
         title={coop?.name || 'Cooperative request'}
-        description={`Submitted ${relativeTime(req.created_at)}`}
+        description={[
+          // Whichever of the two the request is for, by its public ID —
+          // this is the reference quoted back in a disbursement.
+          req.farmers?.public_id || coop?.public_id,
+          `Submitted ${relativeTime(req.created_at)}`,
+        ].filter(Boolean).join(' · ')}
         actions={<StatusPill status={req.status} />}
       />
 

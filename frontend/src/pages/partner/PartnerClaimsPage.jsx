@@ -173,6 +173,7 @@ export default function PartnerClaimsPage() {
               <div className="min-w-0">
                 <Code value={r.insurance_policies?.policy_no} className="text-xs" />
                 <p className="truncate text-xs text-smoke">{r.subject?.name || '—'}</p>
+                {r.subject?.publicId ? <Code value={r.subject.publicId} className="text-xs" /> : null}
               </div>
             ),
           },

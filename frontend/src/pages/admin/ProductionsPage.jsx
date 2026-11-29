@@ -4,7 +4,7 @@ import { Check, X, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, EmptyState, StatusPill } from '@/components/ui/Card';
+import { Card, Code, EmptyState, StatusPill } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Textarea } from '@/components/ui/Input';
@@ -102,9 +102,10 @@ export default function ProductionsPage() {
           <p className="font-medium text-ink truncate">
             {r.farmers?.full_name || '—'}
           </p>
-          {/* The list query selects `farmers(id, full_name)` only — there
-              is no cooperative join and no lga on the row, so the crop and
-              cycle identify the season instead of inventing a location. */}
+          {/* The farmer's public ID. There is still no cooperative join
+              and no lga on this row, so the crop and cycle identify the
+              season rather than inventing a location. */}
+          {r.farmers?.public_id && <Code value={r.farmers.public_id} className="text-xs" />}
           <p className="text-xs text-smoke truncate capitalize">
             {[r.crop, r.cycle_number ? `cycle ${r.cycle_number}` : null]
               .filter(Boolean)

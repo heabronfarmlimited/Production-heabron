@@ -398,7 +398,7 @@ async function listFarmers(req, res) {
   const { count, data, error } = await sb
     .from('farmers')
     .select(
-      `*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
+      `*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
       { count: 'exact' }
     )
     .eq('cooperative_id', req.params.cooperativeId)

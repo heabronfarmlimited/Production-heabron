@@ -10,7 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { Tabs } from '@/components/ui/Tabs';
-import { formatDateTime } from '@/lib/utils';
+import { asRows, formatDateTime } from '@/lib/utils';
 import { PARTNER_TYPE_LABELS } from '@/lib/brand';
 import { statusTabs } from '@/lib/statuses';
 
@@ -211,7 +211,7 @@ function DecideDialog({ request, onClose, onDecided }) {
     onError: (e) => toast.error(e?.message || 'Could not record the decision.'),
   });
 
-  const candidates = data?.candidates || [];
+  const candidates = asRows(data?.candidates);
   const eligible = candidates.filter((c) => c.eligible);
   const allPicked = eligible.length > 0 && eligible.every((c) => picked.has(c.id));
 

@@ -450,7 +450,7 @@ async function agentExport(req, res) {
   const [profileRes, coopsRes, farmersRes, repaymentsRes, financingRes] = await Promise.all([
     sb.from('profiles').select('full_name, email, phone').eq('user_id', agentId).maybeSingle(),
     sb.from('cooperatives').select('id, name, lga, state, total_members, crops_supported, cooperative_tier').eq('created_by_agent_id', agentId).order('created_at', { ascending: false }).limit(1000),
-    sb.from('farmers').select('id, full_name, cooperative_id, credit_score, cooperatives(name), farm_profiles(id, farm_size_acres, computed_area_acres, crop_type, secondary_crops, is_primary, created_at)').eq('created_by_agent_id', agentId).limit(5000),
+    sb.from('farmers').select('id, full_name, cooperative_id, credit_score, cooperatives(public_id, name), farm_profiles(id, farm_size_acres, computed_area_acres, crop_type, secondary_crops, is_primary, created_at)').eq('created_by_agent_id', agentId).limit(5000),
     sb.from('repayment_records').select('id, financing_request_id, amount_paid, payment_date, payment_method').eq('recorded_by_agent_id', agentId).order('payment_date', { ascending: false }).limit(50),
     sb.from('financing_requests').select('id, loan_amount, status, cooperative_id, created_at').eq('submitted_by_agent_id', agentId).limit(2000),
   ]);
@@ -524,7 +524,7 @@ async function farmerExport(req, res) {
 
   const { data: farmer, error: farmerErr } = await sb
     .from('farmers')
-    .select('*, cooperatives(id, name), farm_profiles(*), credit_scores(*)')
+    .select('*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(*)')
     .eq('id', farmerId)
     .maybeSingle();
   if (farmerErr) throw farmerErr;

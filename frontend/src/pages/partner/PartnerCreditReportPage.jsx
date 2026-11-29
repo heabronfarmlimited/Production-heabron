@@ -1067,7 +1067,7 @@ function CooperativeReport({ report, onBack }) {
       </button>
       <PageHeader
         title={c.name || 'Cooperative'}
-        description={[c.lga, c.state].filter(Boolean).join(', ')}
+        description={[c.public_id, placeLabel(c.lga, c.state)].filter(Boolean).join(' · ')}
         actions={<Button variant="secondary" className="no-print" onClick={() => window.print()}><Download className="size-4" /> Print / PDF</Button>}
       />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -1146,6 +1146,10 @@ function CooperativeReport({ report, onBack }) {
                         </div>
                         <div>
                           <div className="font-medium text-ink">{m.full_name}</div>
+                          {/* Each member by their public ID — a lender
+                              picking a borrower out of this table needs the
+                              reference, not just a name. */}
+                          {m.public_id && <Code value={m.public_id} className="text-xs" />}
                           <div className="text-meta text-smoke capitalize">{m.gender || ''}{m.lga ? ` · ${m.lga}` : ''}</div>
                         </div>
                       </div>

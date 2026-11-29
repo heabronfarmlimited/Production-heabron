@@ -749,6 +749,17 @@ async function me(req, res) {
   return ok(res, {
     user: {
       id: profile.user_id,
+      /*
+        The person's own public ID — HQ-0004, AG-OY-0031.
+
+        `buildAuthPayload` has always sent this at sign-in, and this endpoint
+        never did. The store is seeded from the login response and then
+        REPLACED by /auth/me on the next hydrate, so the ID showed up once
+        and disappeared on the first reload — and the partner's account page,
+        the one screen that shows somebody their own ID, printed an em dash
+        from then on. Two endpoints feeding one store have to agree.
+      */
+      publicId: profile.public_id || null,
       email: profile.email,
       fullName: profile.full_name,
       phone: profile.phone,

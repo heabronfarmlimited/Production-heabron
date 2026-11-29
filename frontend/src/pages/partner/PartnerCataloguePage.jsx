@@ -9,7 +9,7 @@ import { Card, Code, EmptyState } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
-import { formatNaira } from '@/lib/utils';
+import { asRows, formatNaira } from '@/lib/utils';
 import { statusValues } from '@/lib/statuses';
 
 /**
@@ -116,7 +116,7 @@ export default function PartnerCataloguePage() {
 
   /** The price that applies now: a state-specific one beats the fallback. */
   const currentPrice = (p) => {
-    const prices = p.supplier_prices || [];
+    const prices = asRows(p.supplier_prices);
     if (prices.length === 0) return null;
     const sorted = [...prices].sort(
       (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),

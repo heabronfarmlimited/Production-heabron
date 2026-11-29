@@ -59,7 +59,7 @@ async function list(req, res) {
   const { status, cooperativeId, farmerId } = req.query;
 
   let q = sb.from('financing_requests').select(
-    `*, cooperatives(id, name, cooperative_tier, average_credit_score), farmers(id, full_name, credit_tier)`,
+    `*, cooperatives(id, public_id, name, cooperative_tier, average_credit_score), farmers(id, public_id, full_name, credit_tier)`,
     { count: 'exact' }
   );
 
@@ -192,7 +192,7 @@ async function adminDecide(req, res) {
   // Fetch the row first, then resolve the agent's profile in a second query.
   const { data: existing, error: fetchErr } = await sb
     .from('financing_requests')
-    .select('*, cooperatives(id, name, cooperative_tier), farmers(id, full_name, phone)')
+    .select('*, cooperatives(id, public_id, name, cooperative_tier), farmers(id, public_id, full_name, phone)')
     .eq('id', req.params.requestId)
     .maybeSingle();
   if (fetchErr) {
@@ -412,7 +412,7 @@ async function partnerDecide(req, res) {
 
   const { data: existing, error: readErr } = await sb
     .from('financing_requests')
-    .select(`*, cooperatives(name)`)
+    .select(`*, cooperatives(public_id, name)`)
     .eq('id', req.params.requestId)
     .maybeSingle();
   if (readErr) throw readErr;

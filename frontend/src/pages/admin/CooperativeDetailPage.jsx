@@ -2,12 +2,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw, MapPin, Users, Phone } from 'lucide-react';
 import api from '@/lib/api';
-import { Card, MetricCard, TierPill, Skeleton, StatusPill } from '@/components/ui/Card';
+import { Card, Code, MetricCard, TierPill, Skeleton, StatusPill } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ExportButton } from '@/components/shared/ExportButton';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
-import { formatDate, formatNaira, formatNumber, formatScore } from '@/lib/utils';
+import { asRows, formatDate, formatNaira, formatNumber, formatScore } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 export default function CooperativeDetailPage() {
@@ -46,6 +46,7 @@ export default function CooperativeDetailPage() {
   const s = report.score;
   // Only keep points that are actually numeric — a null final_score produced a
   // NaN datum that silently broke the whole recharts line.
+  const members = Array.isArray(report.members) ? report.members : [];
   const trend = (Array.isArray(report.scoreTrend) ? report.scoreTrend : [])
     .map((h, i) => ({ idx: i + 1, score: Number(h.final_score) }))
     .filter((p) => Number.isFinite(p.score));
@@ -122,7 +123,7 @@ export default function CooperativeDetailPage() {
           <KV label="Leader" value={c.leader_name || '—'} />
           <KV label="Leader phone" value={c.leader_phone || '—'} icon={Phone} />
           <KV label="Registration #" value={c.registration_number || '—'} />
-          <KV label="Crops" value={(c.crops_supported || []).join(', ') || '—'} />
+          <KV label="Crops" value={asRows(c.crops_supported).join(', ') || '—'} />
           {/*
             v2: the land total is DERIVED from the farms of linked farmers.
             `estimated_land_size` was an agent-entered figure nothing checked,
@@ -160,33 +161,42 @@ export default function CooperativeDetailPage() {
 
       <Card padded className="mb-6">
         <p className="section-title mb-1">Members</p>
-        <h3 className="text-lead font-semibold mb-4">{formatNumber((report.members || []).length)} farmers</h3>
-        {(report.members || []).length === 0 && (
+        <h3 className="text-lead font-semibold mb-4">{formatNumber(members.length)} farmers</h3>
+        {/* The message AND the table header both rendered for a cooperative
+            with no members: "No farmers registered yet" sat directly above a
+            bare Name / Tier / Score header with nothing under it. */}
+        {members.length === 0 ? (
           <p className="text-sm text-smoke py-6 text-center">No farmers registered to this cooperative yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-xs uppercase text-smoke border-b border-whisper/60">
+                <th className="py-2 pr-4">Farmer</th><th className="py-2 pr-4">Tier</th><th className="py-2 pr-4 text-right">Score</th>
+              </tr></thead>
+              <tbody>
+                {members.map((m) => {
+                  const score = Array.isArray(m.credit_scores) ? m.credit_scores[0] : m.credit_scores;
+                  return (
+                    <tr
+                      key={m.id}
+                      className="border-b border-whisper/40 last:border-0 cursor-pointer hover:bg-bone"
+                      onClick={() => navigate(`/admin/farmers/${m.id}`)}
+                    >
+                      <td className="py-2 pr-4">
+                        <p className="font-medium text-ink">{m.full_name}</p>
+                        {/* The member's public ID, now that the report's
+                            member query returns it. */}
+                        {m.public_id && <Code value={m.public_id} className="text-xs" />}
+                      </td>
+                      <td className="py-2 pr-4"><TierPill tier={score?.credit_tier} /></td>
+                      <td className="py-2 pr-4 tabular text-right">{formatScore(score?.final_credit_score)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs uppercase text-smoke border-b border-whisper/60">
-              <th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Tier</th><th className="py-2 pr-4 text-right">Score</th>
-            </tr></thead>
-            <tbody>
-              {(Array.isArray(report.members) ? report.members : []).map((m) => {
-                const score = Array.isArray(m.credit_scores) ? m.credit_scores[0] : m.credit_scores;
-                return (
-                  <tr
-                    key={m.id}
-                    className="border-b border-whisper/40 last:border-0 cursor-pointer hover:bg-bone"
-                    onClick={() => navigate(`/admin/farmers/${m.id}`)}
-                  >
-                    <td className="py-2 pr-4 font-medium">{m.full_name}</td>
-                    <td className="py-2 pr-4"><TierPill tier={score?.credit_tier} /></td>
-                    <td className="py-2 pr-4 tabular text-right">{formatScore(score?.final_credit_score)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
       </Card>
 
       <Card padded>

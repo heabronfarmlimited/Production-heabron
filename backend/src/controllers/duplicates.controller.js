@@ -56,7 +56,7 @@ async function list(req, res) {
   if (farmerIds.length > 0) {
     const { data: rows, error: fErr } = await sb
       .from('farmers')
-      .select('id, full_name, phone, state, lga, created_at, cooperative_id, cooperatives(name)')
+      .select('id, public_id, full_name, phone, state, lga, created_at, cooperative_id, cooperatives(id, public_id, name)')
       .in('id', farmerIds);
     if (fErr) throw fErr;
     for (const r of rows || []) farmers.set(r.id, r);
@@ -87,7 +87,7 @@ async function detail(req, res) {
       .from('farmers')
       .select(
         'id, full_name, phone, date_of_birth, gender, state, lga, address, created_at, ' +
-          'created_by_agent_id, cooperative_id, cooperatives(name), ' +
+          'created_by_agent_id, cooperative_id, cooperatives(public_id, name), ' +
           'credit_scores(final_credit_score, credit_tier)'
       )
       .in('id', ids);

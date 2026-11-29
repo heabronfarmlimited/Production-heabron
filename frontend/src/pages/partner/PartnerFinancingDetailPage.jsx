@@ -59,7 +59,12 @@ export default function PartnerFinancingDetailPage() {
 
       <PageHeader
         title={coop?.name || 'Financing request'}
-        description={`Forwarded ${relativeTime(req.created_at)}`}
+        description={[
+          // The borrower's public ID — the reference this organisation
+          // quotes back when it disburses.
+          req.farmers?.public_id || coop?.public_id,
+          `Forwarded ${relativeTime(req.created_at)}`,
+        ].filter(Boolean).join(' · ')}
         actions={
           <>
             <StatusPill status={req.partner_decision || 'pending'} />

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, MapPin, Users, Eye } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, TierPill, EmptyState, Skeleton } from '@/components/ui/Card';
+import { Card, Code, TierPill, EmptyState, Skeleton } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Pagination } from '@/components/ui/DataTable';
@@ -104,6 +104,10 @@ export default function PartnerCooperativesPage() {
                   <TierPill tier={c.cooperative_tier} />
                 </div>
                 <h3 className="text-lead font-semibold text-ink mt-3 leading-snug">{c.name}</h3>
+                {/* The cooperative's public ID — CP-OY-0007. It is what a
+                    lender quotes in a data request, and `/partner/cooperatives`
+                    already searches on it. */}
+                {c.public_id && <p className="mt-1"><Code value={c.public_id} className="text-xs" /></p>}
                 <p className="text-xs text-smoke flex items-center gap-1 mt-1">
                   <MapPin className="size-3" /> {[c.lga, c.state].filter(Boolean).join(', ') || '—'}
                 </p>

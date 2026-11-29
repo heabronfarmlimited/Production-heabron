@@ -12,7 +12,7 @@ async function listFarmerScores(req, res) {
   const { tier, cooperativeId } = req.query;
 
   let q = sb.from('credit_scores').select(
-    `*, farmers(id, full_name, cooperative_id, cooperatives(name))`,
+    `*, farmers(id, public_id, full_name, cooperative_id, cooperatives(id, public_id, name))`,
     { count: 'exact' }
   );
   if (tier) q = q.eq('credit_tier', tier);
@@ -68,7 +68,7 @@ async function listCooperativeScores(req, res) {
   const sb = supabaseAdmin();
   const { page, pageSize, from, to } = parsePagination(req.query);
   const { tier } = req.query;
-  let q = sb.from('cooperative_credit_scores').select(`*, cooperatives(id, name, state, lga)`, { count: 'exact' });
+  let q = sb.from('cooperative_credit_scores').select(`*, cooperatives(id, public_id, name, state, lga)`, { count: 'exact' });
   if (tier) q = q.eq('cooperative_tier', tier);
   q = q.order('average_score', { ascending: false }).range(from, to);
   const { data, count, error } = await q;
@@ -132,7 +132,7 @@ async function farmerCreditReport(req, res) {
   }
 
   const [farmer, score, history, financings, repayments, deliveries, productions, marketAccess, fieldNotes] = await Promise.all([
-    sb.from('farmers').select(`*, cooperatives(name, state, lga), farm_profiles(*)`).eq('id', farmerId).maybeSingle(),
+    sb.from('farmers').select(`*, cooperatives(id, public_id, name, state, lga), farm_profiles(*)`).eq('id', farmerId).maybeSingle(),
     sb.from('credit_scores').select('*').eq('farmer_id', farmerId).maybeSingle(),
     // FIXED — these five had no `.limit()`. PostgREST silently truncates an
     // un-ranged select at `db-max-rows` (1000 by default) with NO error, so a
@@ -221,7 +221,7 @@ async function cooperativeCreditReport(req, res) {
   const [coop, score, farmers, financings, history] = await Promise.all([
     sb.from('cooperatives').select('*').eq('id', id).maybeSingle(),
     sb.from('cooperative_credit_scores').select('*').eq('cooperative_id', id).maybeSingle(),
-    sb.from('farmers').select(`id, full_name, gender, lga, nin_verification_status, credit_scores(final_credit_score, credit_tier), farm_profiles(crop_type, farm_size_acres)`).eq('cooperative_id', id).limit(5000),
+    sb.from('farmers').select(`id, public_id, full_name, gender, lga, nin_verification_status, credit_scores(final_credit_score, credit_tier), farm_profiles(crop_type, farm_size_acres)`).eq('cooperative_id', id).limit(5000),
     sb.from('financing_requests').select('*').eq('cooperative_id', id).order('created_at', { ascending: false }).limit(500),
     // NOTE (not fixed — see AUDIT_BACKEND.md "Open"): `credit_score_history`
     // holds one row PER FARMER per recalculation, tagged with the farmer's

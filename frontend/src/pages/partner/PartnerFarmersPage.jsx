@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Eye } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, TierPill, EmptyState, Skeleton, StatusPill } from '@/components/ui/Card';
+import { Card, Code, TierPill, EmptyState, Skeleton, StatusPill } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/DataTable';
 import { initials, formatScore, primaryFarm } from '@/lib/utils';
@@ -145,6 +145,10 @@ export default function PartnerFarmersPage() {
                           </div>
                           <div>
                             <div className="font-medium text-ink">{f.full_name}</div>
+                            {/* The farmer's public ID. This directory is what
+                                a lender works from, and every request, policy
+                                and order they raise is keyed on this. */}
+                            {f.public_id && <Code value={f.public_id} className="text-xs" />}
                             <div className="text-meta text-smoke capitalize">{f.gender || ''}{f.lga ? ` · ${f.lga}` : ''}</div>
                           </div>
                         </div>

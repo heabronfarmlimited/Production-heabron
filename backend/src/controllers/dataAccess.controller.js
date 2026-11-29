@@ -170,7 +170,7 @@ async function farmerCandidates(sb, criteria) {
   let q = sb
     .from('farmers')
     .select(
-      'id, full_name, state, lga, cooperative_id, cooperatives(id, name), ' +
+      'id, full_name, state, lga, cooperative_id, cooperatives(id, public_id, name), ' +
         'credit_scores(final_credit_score, credit_tier, recommended_loan_status)'
     );
 

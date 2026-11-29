@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, MetricCard, Skeleton } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { formatNaira, formatNumber, relativeTime, humanize } from '@/lib/utils';
+import { asRows, formatNaira, formatNumber, humanize, relativeTime } from '@/lib/utils';
 
 /**
  * What an administrator opens first.
@@ -378,7 +378,7 @@ export default function AdminDashboardPage() {
           </Button>
         </div>
 
-        {(data?.recentActivity || []).length === 0 ? (
+        {asRows(data?.recentActivity).length === 0 ? (
           <p className="py-10 text-center text-base text-slate-500">Nothing recorded yet.</p>
         ) : (
           <ul className="mt-3 divide-y divide-slate-100">

@@ -97,7 +97,7 @@ async function list(req, res) {
   const { search, cooperativeId, tier, state, lga, agentId } = req.query;
 
   let q = sb.from('farmers').select(
-    `*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
+    `*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`,
     { count: 'exact' }
   );
 
@@ -127,7 +127,7 @@ async function getById(req, res) {
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from('farmers')
-    .select(`*, cooperatives(id, name, state, lga), farm_profiles(*), credit_scores(*)`)
+    .select(`*, cooperatives(id, public_id, name, state, lga), farm_profiles(*), credit_scores(*)`)
     .eq('id', req.params.farmerId)
     .maybeSingle();
   if (error) throw error;
@@ -174,7 +174,7 @@ async function create(req, res) {
     );
     const { data: hydratedReplay } = await sb
       .from('farmers')
-      .select(`*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
+      .select(`*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
       .eq('id', replay.row.id)
       .maybeSingle();
     // 200, not 201: this request created nothing.
@@ -307,7 +307,7 @@ async function create(req, res) {
     );
     const { data: hydratedReplay } = await sb
       .from('farmers')
-      .select(`*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
+      .select(`*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
       .eq('id', farmer.id)
       .maybeSingle();
     // 200, not 201: nothing was created by this request.
@@ -404,7 +404,7 @@ async function create(req, res) {
 
   const { data: hydrated, error: hydrateErr } = await sb
     .from('farmers')
-    .select(`*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
+    .select(`*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
     .eq('id', farmer.id)
     .maybeSingle();
   if (hydrateErr) logger.warn({ err: hydrateErr.message }, 'farmer hydrate after create failed');
@@ -535,7 +535,7 @@ async function update(req, res) {
 
   const { data: hydrated, error: hydrateErr } = await sb
     .from('farmers')
-    .select(`*, cooperatives(id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
+    .select(`*, cooperatives(id, public_id, name), farm_profiles(*), credit_scores(final_credit_score, credit_tier)`)
     .eq('id', existing.id)
     .maybeSingle();
   if (hydrateErr) logger.warn({ err: hydrateErr.message }, 'farmer hydrate after update failed');
@@ -691,7 +691,7 @@ async function getFinancingHistory(req, res) {
   // rendered as an empty, authoritative-looking "no financing history".
   const { data: byFarmer, error: byFarmerErr } = await sb
     .from('financing_requests')
-    .select('*, cooperatives(id, name)')
+    .select('*, cooperatives(id, public_id, name)')
     .eq('farmer_id', farmerId)
     .order('created_at', { ascending: false })
     .limit(500);
@@ -701,7 +701,7 @@ async function getFinancingHistory(req, res) {
   if (farmer.cooperative_id) {
     const { data, error: coopLoanErr } = await sb
       .from('financing_requests')
-      .select('*, cooperatives(id, name)')
+      .select('*, cooperatives(id, public_id, name)')
       .is('farmer_id', null)
       .eq('cooperative_id', farmer.cooperative_id)
       .order('created_at', { ascending: false })

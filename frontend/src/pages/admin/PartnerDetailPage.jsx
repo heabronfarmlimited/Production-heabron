@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { Card, Code, Skeleton, StatusPill, MetricCard } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { formatNaira, formatDate, formatNumber, initials } from '@/lib/utils';
+import { asRows, formatDate, formatNaira, formatNumber, initials } from '@/lib/utils';
 import { PARTNER_TYPE_LABELS, ORG_ROLE_LABELS, DECISION_ROLE_LABELS } from '@/lib/brand';
 import toast from 'react-hot-toast';
 
@@ -161,7 +161,7 @@ function PartnerTeam({ partnerId, orgType }) {
     queryFn: () => api.get(`/admin/partners/${partnerId}/team`),
   });
 
-  const members = data?.members || [];
+  const members = asRows(data?.members);
 
   return (
     <Card className="mb-5">

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Users, Sprout } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, TierPill, EmptyState } from '@/components/ui/Card';
+import { Card, Code, TierPill, EmptyState } from '@/components/ui/Card';
 import { GradeFilter } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatNumber, formatScore } from '@/lib/utils';
@@ -68,6 +68,9 @@ function CoopScores({ tier, page, setPage, onOpen }) {
           </div>
           <div>
             <p className="font-medium text-ink">{r.cooperatives?.name}</p>
+            {/* The cooperative's public ID — CP-OY-0007. Scores get quoted
+                between Heabron and a lender, and a name is not a reference. */}
+            {r.cooperatives?.public_id && <Code value={r.cooperatives.public_id} className="text-xs" />}
             <p className="text-xs text-smoke">{[r.cooperatives?.lga, r.cooperatives?.state].filter(Boolean).join(', ')}</p>
           </div>
         </div>
@@ -132,6 +135,7 @@ function FarmerScores({ tier, page, setPage, onOpen }) {
     { key: 'name', label: 'Farmer', render: (r) => (
       <div>
         <p className="font-medium text-ink">{r.farmers?.full_name || 'Unknown farmer'}</p>
+        {r.farmers?.public_id && <Code value={r.farmers.public_id} className="text-xs" />}
         <p className="text-xs text-smoke">{r.farmers?.cooperatives?.name || '—'}</p>
       </div>
     ) },

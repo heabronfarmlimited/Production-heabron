@@ -6,7 +6,7 @@ import { Check, X, Forward, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { EmptyState, StatusPill, TierPill, Card } from '@/components/ui/Card';
+import { EmptyState, StatusPill, TierPill, Card, Code } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -48,6 +48,10 @@ export default function FinancingPage() {
       render: (r) => (
         <div>
           <p className="font-medium text-ink">{r.cooperatives?.name || 'Unknown cooperative'}</p>
+          {/* Whichever of the two this request is for, by its public ID. */}
+          {(r.farmers?.public_id || r.cooperatives?.public_id) && (
+            <Code value={r.farmers?.public_id || r.cooperatives?.public_id} className="text-xs" />
+          )}
           {r.farmers?.full_name && <p className="text-xs text-smoke">For: {r.farmers.full_name}</p>}
         </div>
       ),

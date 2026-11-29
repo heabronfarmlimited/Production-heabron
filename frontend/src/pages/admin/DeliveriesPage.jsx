@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, EmptyState } from '@/components/ui/Card';
+import { Card, Code, EmptyState } from '@/components/ui/Card';
 import { FilterBar, SearchField } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { formatDate, formatNaira, formatScore } from '@/lib/utils';
@@ -40,6 +40,7 @@ export default function DeliveriesPage() {
       render: (r) => (
         <div className="min-w-0">
           <p className="font-medium text-ink truncate">{r.farmers?.full_name || '—'}</p>
+          {r.farmers?.public_id && <Code value={r.farmers.public_id} className="text-xs" />}
           <p className="text-xs text-smoke truncate">{r.cooperatives?.name || '—'}</p>
         </div>
       ),

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { SubjectPicker, subjectToBody } from '@/components/partner/SubjectPicker';
-import { formatDate, formatNaira, relativeTime } from '@/lib/utils';
+import { asRows, formatDate, formatNaira, relativeTime } from '@/lib/utils';
 import { statusTabs } from '@/lib/statuses';
 
 /**
@@ -125,7 +125,7 @@ export default function PartnerOrdersPage() {
   /** Choosing a product pre-fills its latest price, which is usually right. */
   const chooseProduct = (i, productId) => {
     const p = products.find((x) => x.id === productId);
-    const latest = (p?.supplier_prices || []).slice().sort(
+    const latest = asRows(p?.supplier_prices).slice().sort(
       (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),
     )[0];
     setLine(i, { productId, unitPrice: latest ? String(latest.unit_price) : '' });

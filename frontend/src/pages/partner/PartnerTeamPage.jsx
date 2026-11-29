@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, Code, EmptyState, StatusPill } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui/DataTable';
 import { ORG_ROLE_LABELS } from '@/lib/brand';
-import { formatDateTime } from '@/lib/utils';
+import { asRows, formatDateTime } from '@/lib/utils';
 
 /**
  * Who else is in this organisation.
@@ -29,7 +29,7 @@ export default function PartnerTeamPage() {
     queryFn: () => api.get('/partner/team'),
   });
 
-  const members = data?.members || [];
+  const members = asRows(data?.members);
 
   const columns = [
     {

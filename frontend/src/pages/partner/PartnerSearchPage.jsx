@@ -6,7 +6,7 @@ import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, TierPill, EmptyState, Skeleton } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
-import { cn, formatNumber, formatScore, initials } from '@/lib/utils';
+import { asRows, cn, formatNumber, formatScore, initials } from '@/lib/utils';
 
 const RISK_COLORS = {
   low: 'bg-forest-50 text-forest-700 ring-1 ring-forest-200',
@@ -29,8 +29,8 @@ export default function PartnerSearchPage() {
     enabled: submitted.length > 1,
   });
 
-  const coops = data?.cooperatives || [];
-  const farmers = data?.farmers || [];
+  const coops = asRows(data?.cooperatives);
+  const farmers = asRows(data?.farmers);
   const noResults = !!submitted && !isLoading && !isError && coops.length === 0 && farmers.length === 0;
 
   return (

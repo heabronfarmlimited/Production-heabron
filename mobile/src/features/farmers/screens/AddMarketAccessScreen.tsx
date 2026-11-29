@@ -21,19 +21,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppButton } from '../../../components/AppButton';
 import { AppDropdown } from '../../../components/AppDropdown';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
+import { ToggleRow } from '../../../components/ui/Toggle';
 import {
   PRICE_CONTEXTS,
   seasonYearOptions,
 } from '../../../core/api/domainConstants';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { h } from '../../../core/theme/responsive';
 import { showError } from '../../../core/utils/toast';
 import { NairaPrefix } from '../../auth/components/FieldIcons';
 import {
@@ -208,17 +207,12 @@ export function AddMarketAccessScreen(props: AddMarketAccessScreenProps = {}) {
         control={control}
         name="isConfirmed"
         render={({ field }) => (
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Confirmed Buyer?</Text>
-            <Switch
-              accessibilityLabel="Confirmed Buyer?"
-              value={field.value}
-              onValueChange={field.onChange}
-              trackColor={{ true: colors.primary, false: colors.secondary200 }}
-              thumbColor={colors.white}
-              testID="market-access-confirmed"
-            />
-          </View>
+          <ToggleRow
+            label="Confirmed Buyer?"
+            value={field.value}
+            onValueChange={field.onChange}
+            testID="market-access-confirmed"
+          />
         )}
       />
 
@@ -273,17 +267,3 @@ export function AddMarketAccessScreen(props: AddMarketAccessScreenProps = {}) {
   );
 }
 
-const styles = StyleSheet.create({
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  switchLabel: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    flex: 1,
-    marginRight: r(12),
-  },
-});

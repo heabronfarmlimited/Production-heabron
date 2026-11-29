@@ -19,17 +19,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../../components/AppButton';
 import { AppDropdown } from '../../../components/AppDropdown';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { AppTextField } from '../../../components/AppTextField';
 import { DateField } from '../../../components/DateField';
+import { ToggleRow } from '../../../components/ui/Toggle';
 import { defaultProductionSeason, type Option } from '../../../core/api/domainConstants';
 import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { h, spMin } from '../../../core/theme/responsive';
+import { textTheme } from '../../../core/theme/typography';
 import { titleCase } from '../../../core/utils/format';
 import { showError } from '../../../core/utils/toast';
 import { Divider, FormSectionHeading } from '../components/SectionTitle';
@@ -410,17 +411,12 @@ export function RecordYieldsScreen(props: RecordYieldsScreenProps = {}) {
         control={control}
         name="herbicideUsed"
         render={({ field }) => (
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Herbicide Used?</Text>
-            <Switch
-              accessibilityLabel="Herbicide Used?"
-              value={field.value}
-              onValueChange={field.onChange}
-              trackColor={{ true: colors.primary, false: colors.secondary200 }}
-              thumbColor={colors.white}
-              testID="yield-herbicide"
-            />
-          </View>
+          <ToggleRow
+            label="Herbicide Used?"
+            value={field.value}
+            onValueChange={field.onChange}
+            testID="yield-herbicide"
+          />
         )}
       />
 
@@ -600,17 +596,5 @@ const styles = StyleSheet.create({
     ...textTheme.bodyMedium,
     fontSize: spMin(14),
     color: colors.grey,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  switchLabel: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    flex: 1,
-    marginRight: r(12),
   },
 });

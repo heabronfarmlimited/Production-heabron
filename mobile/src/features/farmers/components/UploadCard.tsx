@@ -20,12 +20,11 @@ import { AppLoading } from '../../../components/AppLoading';
 import { Icon } from '../../../components/Icon';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
-import { palette, theme } from '../../../core/theme/tokens';
+import { palette, radius, space, theme } from '../../../core/theme/tokens';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 
-/** Dart `AppColors.grey.withValues(alpha: 0.3)` on the idle card border. */
-const IDLE_BORDER = 'rgba(107, 114, 128, 0.3)';
-/** Dart `const Color(0xFFD6DDEB)` on the Record Yields upload rows. */
+/** The Record Yields upload rows, which keep their own slightly bluer border. */
 const YIELD_BORDER = '#D6DDEB';
 
 export interface UploadCardProps {
@@ -89,7 +88,7 @@ export function UploadCard({
         </Text>
 
         {uploading ? (
-          <AppLoading color={colors.primary} />
+          <AppLoading color={theme.actionPrimary} />
         ) : previewUri ? (
           <Thumbnail uri={previewUri} size={40} />
         ) : null}
@@ -189,7 +188,7 @@ export function MultiUploadCard({
               ? `${count} photo${count === 1 ? '' : 's'} added${atMax ? ' (maximum)' : ''}`
               : 'Tap to add photos'}
           </Text>
-          {uploading ? <AppLoading color={colors.primary} /> : null}
+          {uploading ? <AppLoading color={theme.actionPrimary} /> : null}
         </View>
 
         {hasValue ? (
@@ -265,7 +264,7 @@ export function UploadRow({
       </View>
 
       {uploading ? (
-        <AppLoading color={colors.primary} />
+        <AppLoading color={theme.actionPrimary} />
       ) : (
         <Text accessible={false} style={styles.chevron}>
           ›
@@ -316,22 +315,36 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    ...staticType('label'),
+    fontFamily: fontWeights.medium,
+    color: theme.text,
   },
   subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    color: colors.grey,
+    ...staticType('caption'),
+    color: theme.textMuted,
   },
+  /*
+   * The tile.
+   *
+   * `gap` is the fix: this was a row with no gap at all, so the upload icon
+   * sat flush against "Tap to upload" with the two glyphs touching. The
+   * spacing used to come from `styles.glyph`'s marginRight, which belonged
+   * to the text character this icon replaced and was never applied to the
+   * icon — so the redesign silently removed the only thing separating them.
+   *
+   * 56pt minimum, so an empty tile is a comfortable target rather than a
+   * thin strip, and the radius and border come from the tokens like every
+   * other surface on the form.
+   */
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: r(16),
-    backgroundColor: colors.white,
-    borderRadius: r(12),
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.base,
+    paddingVertical: space.md,
+    backgroundColor: theme.surface,
+    borderRadius: radius.sm,
     borderWidth: 1,
   },
   cardColumn: {
@@ -343,32 +356,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardIdle: {
-    borderColor: IDLE_BORDER,
+    borderColor: theme.border,
   },
+  // An attached file reads as done: the brand border and a tinted fill, so
+  // a form of six uploads shows at a glance which are still outstanding.
   cardFilled: {
-    borderColor: colors.primary,
-  },
-  glyph: {
-    fontSize: spMin(18),
-    marginRight: r(12),
+    borderColor: palette.forest200,
+    backgroundColor: theme.goodSoft,
   },
   cardLabel: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
+    ...staticType('body'),
     flex: 1,
   },
+  // Was `colors.grey` (#9CA3AF) — 2.5:1 on white, and this is the only
+  // text on the control.
   idleText: {
-    color: colors.grey,
+    color: theme.textMuted,
   },
   filledText: {
-    color: colors.primary,
+    color: palette.forest700,
+    fontFamily: fontWeights.medium,
   },
   successText: {
     color: colors.success,
   },
   clear: {
-    marginLeft: r(10),
-    padding: r(2),
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   clearText: {
     color: colors.failure,

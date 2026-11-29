@@ -17,12 +17,13 @@ import {
   type FieldErrors,
   type UseFormSetValue,
 } from 'react-hook-form';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppDropdown } from '../../../components/AppDropdown';
 import { AppTextField } from '../../../components/AppTextField';
 import { DateField } from '../../../components/DateField';
 import { StateLgaDropdown } from '../../../components/StateLgaDropdown';
+import { ToggleRow } from '../../../components/ui/Toggle';
 import {
   CROPS,
   GENDERS,
@@ -30,7 +31,7 @@ import {
   SOIL_TYPES,
   WATER_SOURCES,
 } from '../../../core/api/domainConstants';
-import { palette, radius, space, theme } from '../../../core/theme/tokens';
+import { space, theme } from '../../../core/theme/tokens';
 import { fontWeights } from '../../../core/theme/typography';
 import { staticType } from '../../../core/theme/useResponsive';
 import type { FarmerForm } from '../model/validation';
@@ -685,34 +686,24 @@ function IrrigationField({
       name="irrigationAccess"
       render={({ field }) => (
         /*
-         * A labelled row, not a label with a switch under it.
+         * A labelled row, and the app's own switch rather than the
+         * platform one.
          *
-         * The question and its control were stacked and left-aligned, so on
-         * a form of thirty fields this one looked like a heading followed by
-         * a stray toggle. The whole row is also the target now — 56pt of it
-         * — rather than the 32pt switch alone.
+         * Two problems, one after the other. The question and its control
+         * were stacked and left-aligned, so on a form of thirty fields this
+         * one looked like a heading followed by a stray toggle. Then the
+         * row was fixed and the switch itself turned out to render as a
+         * dark charcoal track on the agents' handsets — which reads as ON,
+         * for a control that was off. `components/ui/Toggle` draws it, so
+         * it is the same on both platforms and can be verified.
          */
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel="Does this farm have irrigation?"
-          accessibilityState={{ checked: field.value, disabled: !enabled }}
+        <ToggleRow
+          label="Does this farm have irrigation?"
+          value={field.value}
+          onValueChange={field.onChange}
           disabled={!enabled}
-          onPress={() => field.onChange(!field.value)}
-          style={styles.switchRow}
-        >
-          <Text style={styles.switchLabel}>Does this farm have irrigation?</Text>
-          <Switch
-            disabled={!enabled}
-            value={field.value}
-            onValueChange={field.onChange}
-            trackColor={{ true: theme.actionPrimary, false: theme.borderStrong }}
-            thumbColor={palette.white}
-            // Android's default ripple is a grey circle that reads as a
-            // smudge on the sunken row.
-            ios_backgroundColor={theme.borderStrong}
-            testID="farmer-irrigation"
-          />
-        </Pressable>
+          testID="farmer-irrigation"
+        />
       )}
     />
   );
@@ -883,24 +874,6 @@ const styles = StyleSheet.create({
     color: theme.text,
   },
 
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-    minHeight: 56,
-    paddingHorizontal: space.base,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: theme.border,
-    backgroundColor: theme.surface,
-  },
-  switchLabel: {
-    ...staticType('body'),
-    flex: 1,
-    color: theme.text,
-    fontFamily: fontWeights.medium,
-  },
 
   // A section heading inside a form, so it sits below the screen title
   // rather than competing with it — this was 20pt semi-bold, the same as

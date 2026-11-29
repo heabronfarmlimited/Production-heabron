@@ -677,6 +677,13 @@ async function cooperativeExport(req, res) {
 
 module.exports = {
   agentDashboard,
+  // Exported for scripts/verify-demographics.js. The shaping — which rows
+  // land in which bucket, and what `missingData` counts — is the part that
+  // can be wrong in a way nobody notices, so it is tested directly rather
+  // than through the whole dashboard handler.
+  farmerDemographics,
+  YOUTH_MIN_AGE,
+  YOUTH_MAX_AGE,
   adminDashboard,
   partnerDashboard,
   agentExport,

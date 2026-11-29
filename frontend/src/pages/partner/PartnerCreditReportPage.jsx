@@ -1155,7 +1155,15 @@ function CooperativeReport({ report, onBack }) {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 capitalize">{primaryFarm(m)?.crop_type || '—'}</td>
-                    <td className="py-2.5 px-3">{memberAcres != null ? `${formatScore(memberAcres, 2)} ac` : '—'}</td>
+                    {/* `> 0`, not `!= null`: a farm recorded with no size
+                        sums to zero, and "0.00 ac" asserts a member farming
+                        no land, which is a different claim from nobody
+                        having measured it. Same fault as the farmer page. */}
+                    <td className="py-2.5 px-3">
+                      {memberAcres > 0
+                        ? `${formatScore(memberAcres, 2)} ac`
+                        : <span className="text-slate-400">Not measured</span>}
+                    </td>
                     <td className="py-2.5 px-3"><StatusPill status={m.nin_verification_status || 'pending'} /></td>
                     <td className="py-2.5 px-3"><TierPill tier={s?.credit_tier} /></td>
                     <td className="py-2.5 px-3 tabular font-semibold">{formatScore(s?.final_credit_score, 0)}</td>

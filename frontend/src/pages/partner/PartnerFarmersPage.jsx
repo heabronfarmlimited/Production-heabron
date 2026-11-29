@@ -39,8 +39,8 @@ export default function PartnerFarmersPage() {
   return (
     <>
       <PageHeader
-        title="All farmers"
-        description="Complete farmer directory with credit scores — open any profile for the full picture, even before a request reaches you."
+        title="Farmers"
+        description="The farmers Heabron has released to your organisation, with their credit scores. Open any one for the full record."
       />
 
       <Card padded className="mb-6">
@@ -96,8 +96,10 @@ export default function PartnerFarmersPage() {
         <Skeleton className="h-96" />
       ) : rows.length === 0 ? (
         <EmptyState
-          title="No farmers found"
-          description={term || agentId || tier ? 'Try a different search, grade, or field-agent filter.' : 'Farmers appear here once field agents onboard them.'}
+          title={term || agentId || tier ? 'No farmers found' : 'No farmers released yet'}
+          description={term || agentId || tier
+            ? 'Try a different search, grade, or field-agent filter.'
+            : 'Heabron releases records to one organisation at a time. Ask for the farmers you need under Data access.'}
         />
       ) : (
         <Card padded={false} className="overflow-hidden">

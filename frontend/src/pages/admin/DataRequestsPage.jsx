@@ -74,7 +74,14 @@ export default function DataRequestsPage() {
         </div>
       ),
     },
-    { key: 'createdAt', label: 'Received', width: 150, render: (r) => formatDateTime(r.createdAt) },
+    {
+      key: 'createdAt',
+      label: 'Received',
+      // 150px could not hold "29 Nov 2026, 14:05", so every row in this
+      // column broke across two lines and the table lost its baseline.
+      width: 170,
+      render: (r) => <span className="whitespace-nowrap">{formatDateTime(r.createdAt)}</span>,
+    },
     {
       key: 'status',
       label: 'Status',

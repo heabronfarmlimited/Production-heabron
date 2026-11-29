@@ -41,8 +41,8 @@ export default function PartnerCooperativesPage() {
   return (
     <>
       <PageHeader
-        title="All cooperatives"
-        description="Browse every cooperative in the network — including those not yet sent to you — and open a full credit report."
+        title="Cooperatives"
+        description="The cooperatives Heabron has released to your organisation. Open any one for its full credit report."
       />
 
       <Card padded className="mb-6">
@@ -89,8 +89,10 @@ export default function PartnerCooperativesPage() {
         </div>
       ) : rows.length === 0 ? (
         <EmptyState
-          title="No cooperatives found"
-          description={term || agentId ? 'Try a different search or field-agent filter.' : 'Cooperatives appear here once field agents register them.'}
+          title={term || agentId ? 'No cooperatives found' : 'No cooperatives released yet'}
+          description={term || agentId
+            ? 'Try a different search or field-agent filter.'
+            : 'Heabron releases records to one organisation at a time. Ask for the cooperatives you need under Data access.'}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

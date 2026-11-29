@@ -27,9 +27,18 @@ export function Card({ className, children, padded = true, ...rest }) {
  * pill — distinct in shape from every status in the product, so the eye
  * finds it without reading.
  */
+const GRADE_CLASS = { A: 'grade-A', B: 'grade-B', C: 'grade-C', D: 'grade-D' };
+
 export function TierPill({ tier, className, showLabel = true }) {
-  const grade = tier ? String(tier).toUpperCase() : null;
-  const cls = { A: 'grade-A', B: 'grade-B', C: 'grade-C', D: 'grade-D' }[grade] || 'grade-none';
+  /*
+    Only A to D is a grade. Anything else — a status that reached this prop
+    by mistake, a tier the model gains later — is "not yet scored" rather
+    than a word crammed into a letter-sized square, which overlapped the
+    label beside it and still read as a grade the platform had issued.
+  */
+  const raw = tier ? String(tier).toUpperCase() : null;
+  const grade = raw && GRADE_CLASS[raw] ? raw : null;
+  const cls = GRADE_CLASS[grade] || 'grade-none';
 
   if (!showLabel) {
     return (

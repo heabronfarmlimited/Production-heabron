@@ -81,7 +81,13 @@ export default function DuplicatesPage() {
         </div>
       ),
     },
-    { key: 'raisedAt', label: 'Raised', width: 150, render: (r) => formatDateTime(r.raisedAt) },
+    {
+      key: 'raisedAt',
+      label: 'Raised',
+      // Same as the data-requests table: 150px wraps a full date and time.
+      width: 170,
+      render: (r) => <span className="whitespace-nowrap">{formatDateTime(r.raisedAt)}</span>,
+    },
     {
       key: 'status',
       label: 'Status',

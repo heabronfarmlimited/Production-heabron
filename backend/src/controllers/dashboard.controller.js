@@ -4,6 +4,7 @@ const { supabaseAdmin } = require('../config/supabase');
 const { ok, notFound, forbidden } = require('../utils/response');
 const { sumColumn, fetchAllRows } = require('../utils/pagination');
 const { chunk } = require('../utils/profiles');
+const { normaliseCrop, plantingWindow } = require('../services/crop-calendar');
 const { loanPrincipal } = require('../services/credit-score');
 const { partnerVisibleIds } = require('../services/partner-access');
 const { summarizeFarms, toFarmList, cooperativeLandTotal } = require('../services/farms');
@@ -517,7 +518,9 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
     if (!group.length) continue;
     const res = await sb
       .from('farmers')
-      .select('id, state, farm_profiles(crop_type, is_primary)')
+      // `farm_size_acres` too: the forecast divides this supplier's past
+      // sales by the acres they sold into, to get an observed per-acre rate.
+      .select('id, state, farm_profiles(crop_type, farm_size_acres, is_primary)')
       .in('id', group)
       .limit(10000);
     if (res.error) throw res.error;
@@ -641,6 +644,175 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
 
   const products = rank(byProduct, 8);
 
+  /*
+    ADOPTION, BY STATE AND NOTHING FINER.
+
+    Heabron's decision: state level only, no pins, no farm locations shared
+    with a partner. So this answers "of the farmers released to you in Kano,
+    how many have ever bought from you" — which is the question a supplier
+    is actually asking when they ask for an adoption map, and it needs no
+    coordinates at all.
+
+    The released population is every farmer granted directly plus every
+    farmer in a granted cooperative. Reading it is the only reason this
+    function touches the farmer table beyond its own buyers.
+  */
+  const releasedByState = new Map();
+  const buyersByState = new Map();
+  const releasedFarmerIds = new Set(visible?.farmerIds || []);
+  const coopIdList = [...(visible?.cooperativeIds || [])];
+
+  const noteReleased = (row) => {
+    if (!row || releasedByState.has(`seen:${row.id}`)) return;
+    releasedByState.set(`seen:${row.id}`, true);
+    const key = row.state || 'Not recorded';
+    releasedByState.set(key, (releasedByState.get(key) || 0) + 1);
+    if (farmersReached.has(row.id)) buyersByState.set(key, (buyersByState.get(key) || 0) + 1);
+  };
+
+  for (const group of chunk([...releasedFarmerIds])) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, state').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const row of res.data || []) noteReleased(row);
+  }
+  for (const group of chunk(coopIdList)) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, state').in('cooperative_id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const row of res.data || []) noteReleased(row);
+  }
+
+  const adoption = [...releasedByState.entries()]
+    // The `seen:` keys are the de-duplication ledger, not states.
+    .filter(([key]) => !key.startsWith('seen:'))
+    .map(([state, released]) => {
+      const buyers = buyersByState.get(state) || 0;
+      return {
+        label: state,
+        released,
+        buyers,
+        // Null rather than 0 where nobody has been released: no denominator,
+        // so no rate. 0% would read as a state that rejected the product.
+        rate: released > 0 ? Math.round((buyers / released) * 1000) / 10 : null,
+      };
+    })
+    .sort((a, b) => b.released - a.released)
+    .slice(0, 12);
+
+  /*
+    SEASON DEMAND FORECAST.
+
+    Built only from things Heabron holds, as instructed:
+
+      acres     the released farmers' own farm sizes, by crop and state
+      timing    `plantingWindow` — the one piece of outside knowledge here,
+                kept in its own file so an agronomist can correct it
+      rate      THIS supplier's observed sales per acre, from their own
+                past orders for that crop
+
+    The rate is the important choice. A published fertiliser recommendation
+    would be a number nobody here can stand behind, and a supplier buys
+    stock against this. Their own history is defensible: it is what farmers
+    growing that crop actually bought from them, per acre, last time.
+
+    So a crop they have never sold into gets NO forecast — the row says the
+    demand is unknown rather than guessing it — and every row carries the
+    acres and the rate it was built from, so the number can be argued with.
+  */
+  const acresByCropState = new Map();
+  const acresSoldInto = new Map();
+
+  for (const group of chunk([...releasedFarmerIds])) {
+    if (!group.length) continue;
+    const res = await sb
+      .from('farmers')
+      .select('id, state, farm_profiles(crop_type, farm_size_acres, is_primary)')
+      .in('id', group)
+      .limit(20000);
+    if (res.error) throw res.error;
+    for (const row of res.data || []) collectAcres(row, acresByCropState);
+  }
+  for (const group of chunk(coopIdList)) {
+    if (!group.length) continue;
+    const res = await sb
+      .from('farmers')
+      .select('id, state, farm_profiles(crop_type, farm_size_acres, is_primary)')
+      .in('cooperative_id', group)
+      .limit(20000);
+    if (res.error) throw res.error;
+    for (const row of res.data || []) collectAcres(row, acresByCropState);
+  }
+
+  // How many acres of each crop this supplier has already sold into, so the
+  // observed rate has a denominator.
+  for (const o of sold) {
+    if (!o.farmer_id) continue;
+    const farmer = farmerById.get(o.farmer_id);
+    const crop = normaliseCrop(cropOf(farmer));
+    const acres = acresOf(farmer);
+    if (!crop || !(acres > 0)) continue;
+    const key = `${crop}|${o.id}`;
+    if (acresSoldInto.has(key)) continue;
+    acresSoldInto.set(key, true);
+    acresSoldInto.set(crop, (acresSoldInto.get(crop) || 0) + acres);
+  }
+
+  // Quantity sold per crop, by product category.
+  const qtyByCropCategory = new Map();
+  const itemsByOrder = new Map();
+  for (const it of items) {
+    const list = itemsByOrder.get(it.order_id) || [];
+    list.push(it);
+    itemsByOrder.set(it.order_id, list);
+  }
+  for (const o of sold) {
+    if (!o.farmer_id) continue;
+    const crop = normaliseCrop(cropOf(farmerById.get(o.farmer_id)));
+    if (!crop) continue;
+    for (const it of itemsByOrder.get(o.id) || []) {
+      const product = Array.isArray(it.supplier_products) ? it.supplier_products[0] : it.supplier_products;
+      const category = product?.category || 'other';
+      const key = `${crop}::${category}`;
+      qtyByCropCategory.set(key, (qtyByCropCategory.get(key) || 0) + money(it.quantity));
+    }
+  }
+
+  const forecast = [];
+  for (const [key, acres] of acresByCropState.entries()) {
+    const [crop, state] = key.split('::');
+    const window = plantingWindow(crop);
+    if (!window.known || !window.plantsSoon) continue;
+
+    const soldAcres = acresSoldInto.get(crop) || 0;
+    const needs = [];
+    if (soldAcres > 0) {
+      for (const [k, qty] of qtyByCropCategory.entries()) {
+        const [c, category] = k.split('::');
+        if (c !== crop || !(qty > 0)) continue;
+        needs.push({
+          category,
+          perAcre: Math.round((qty / soldAcres) * 100) / 100,
+          expected: Math.round(acres.acres * (qty / soldAcres)),
+        });
+      }
+      needs.sort((a, b) => b.expected - a.expected);
+    }
+
+    forecast.push({
+      crop,
+      state,
+      farmers: acres.farmers,
+      acres: Math.round(acres.acres * 100) / 100,
+      plantingFrom: window.startsOn,
+      // Empty where this supplier has never sold into this crop. The page
+      // says so rather than printing a zero that looks like no demand.
+      needs: needs.slice(0, 3),
+      basedOnAcres: Math.round(soldAcres * 100) / 100,
+    });
+  }
+  forecast.sort((a, b) => b.acres - a.acres);
+
   return {
     kind: 'supplier',
     reach: {
@@ -668,7 +840,32 @@ async function supplierPartnerDashboard(sb, partnerId, visible) {
       byState: rank(byState, 8),
       byCrop: rank(byCrop, 8),
     },
+    adoption,
+    forecast: forecast.slice(0, 10),
+    forecastHorizonDays: 90,
   };
+}
+
+/** One farmer's primary crop and acreage, into the crop x state tally. */
+function collectAcres(row, into) {
+  const profiles = Array.isArray(row?.farm_profiles) ? row.farm_profiles : [];
+  const primary = profiles.find((p) => p.is_primary) || profiles[0];
+  const crop = normaliseCrop(primary?.crop_type);
+  const acres = Number(primary?.farm_size_acres);
+  if (!crop || !Number.isFinite(acres) || acres <= 0) return;
+  const key = `${crop}::${row.state || 'Not recorded'}`;
+  const cur = into.get(key) || { acres: 0, farmers: 0 };
+  cur.acres += acres;
+  cur.farmers += 1;
+  into.set(key, cur);
+}
+
+/** The acreage behind a farmer's primary farm, or 0. */
+function acresOf(farmer) {
+  const profiles = Array.isArray(farmer?.farm_profiles) ? farmer.farm_profiles : [];
+  const primary = profiles.find((p) => p.is_primary) || profiles[0];
+  const n = Number(primary?.farm_size_acres);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 async function partnerDashboard(req, res) {

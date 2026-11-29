@@ -427,6 +427,9 @@ function SupplierBook({ data, isLoading, navigate, totals }) {
   const sales = data?.sales || {};
   const charts = data?.charts || {};
 
+  const adoption = Array.isArray(data?.adoption) ? data.adoption : [];
+  const forecast = Array.isArray(data?.forecast) ? data.forecast : [];
+  const forecastDays = Number(data?.forecastHorizonDays || 90);
   const awaiting = Number(sales.awaitingDelivery || 0);
   const overdue = Number(sales.overdueDelivery || 0);
   const top = sales.topProduct;
@@ -546,6 +549,113 @@ function SupplierBook({ data, isLoading, navigate, totals }) {
             </p>
             <RankedBars rows={charts.byCrop} empty="No orders yet." />
           </div>
+        </Card>
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+        {/*
+          ADOPTION, BY STATE AND NOTHING FINER.
+
+          Heabron's decision: no pins, no farm locations shared with a
+          partner. State level answers the question a supplier is actually
+          asking — of the farmers released to me here, how many buy from me
+          — and needs no coordinates at all.
+        */}
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Adoption by state</h2>
+            <span className="text-meta text-slate-500">Released · buying</span>
+          </div>
+          {!adoption.length ? (
+            <p className="py-8 text-center text-base text-slate-500">
+              No farmers have been released to you yet, so there is nothing to compare against.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {adoption.map((a) => (
+                <li key={a.label}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-base text-ink">{a.label}</span>
+                    <span className="shrink-0 text-base tabular text-ink">
+                      <span className="font-medium">{formatNumber(a.buyers)}</span>
+                      <span className="text-slate-500"> of {formatNumber(a.released)}</span>
+                      {a.rate !== null && (
+                        <span className={`ml-2 font-medium ${a.rate >= 50 ? 'text-forest-700' : a.rate >= 20 ? 'text-amber-700' : 'text-rust-600'}`}>
+                          {formatScore(a.rate)}%
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 w-full overflow-hidden rounded-sm bg-slate-100">
+                    <span
+                      className={`block h-full rounded-sm ${a.rate >= 50 ? 'bg-forest-500' : a.rate >= 20 ? 'bg-amber-400' : 'bg-rust-400'}`}
+                      style={{ width: `${Math.max(1, a.rate || 0)}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {/*
+          THE FORECAST, AND WHAT IT REFUSES TO SAY.
+
+          Acres come from the farmers' own profiles, the timing from the
+          crop calendar, and the rate from THIS supplier's own past sales
+          per acre. A crop they have never sold into is still listed —
+          it is an opportunity — but with no quantity, because any number
+          there would be invented and somebody buys stock against it.
+        */}
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Planting next</h2>
+            <span className="text-meta text-slate-500">Next {forecastDays} days</span>
+          </div>
+          <p className="mt-1 text-meta text-slate-500">
+            From the acreage on farmers released to you, and what farmers growing that crop
+            have bought from you per acre before.
+          </p>
+          {!forecast.length ? (
+            <p className="py-8 text-center text-base text-slate-500">
+              Nothing in the released farmers&rsquo; profiles is due to be planted in the next{' '}
+              {forecastDays} days.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {forecast.map((r) => (
+                <li key={`${r.crop}-${r.state}`} className="rounded-xl border border-whisper bg-bone/40 px-3 py-2.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="text-base font-medium text-ink">
+                      {humanize(r.crop)} · {r.state}
+                    </span>
+                    <span className="text-meta text-slate-600">
+                      {formatNumber(r.farmers)} farmer{r.farmers === 1 ? '' : 's'} ·{' '}
+                      {formatNumber(r.acres)} acres
+                    </span>
+                  </div>
+                  {r.needs.length > 0 ? (
+                    <ul className="mt-1.5 space-y-0.5">
+                      {r.needs.map((n) => (
+                        <li key={n.category} className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="text-slate-600">{humanize(n.category)}</span>
+                          <span className="tabular text-ink">
+                            <span className="font-medium">{formatNumber(n.expected)}</span>
+                            <span className="text-slate-500"> units · {n.perAcre}/acre observed</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-meta text-amber-800">
+                      You have not sold into {humanize(r.crop)} yet, so there is no rate to
+                      forecast from — the acreage is the opportunity.
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 

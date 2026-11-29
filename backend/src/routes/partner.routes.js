@@ -152,6 +152,10 @@ router.get('/orders', requireModule('orders'), ANY_MEMBER, validate(v.listQuerie
 router.post('/orders', requireModule('orders'), CAN_DECIDE, validate(v.createOrder), asyncHandler(supplier.createOrder));
 router.get('/orders/:orderId', requireModule('orders'), ANY_MEMBER, requireParamUuid('orderId'), asyncHandler(supplier.getOrder));
 router.patch('/orders/:orderId/status', requireModule('orders'), CAN_DECIDE, requireParamUuid('orderId'), validate(v.updateOrderStatus), asyncHandler(supplier.updateOrderStatus));
+// Payment is its own endpoint: an order can be paid before dispatch, on the
+// doorstep, or weeks after delivery, so it must not be folded into the
+// status flow.
+router.patch('/orders/:orderId/payment', requireModule('orders'), CAN_DECIDE, requireParamUuid('orderId'), validate(v.updateOrderPayment), asyncHandler(supplier.updateOrderPayment));
 
 // Processor — intake and batches.
 router.get('/intake', requireModule('intake'), ANY_MEMBER, validate(v.listQuery, 'query'), asyncHandler(processor.listIntake));

@@ -514,6 +514,10 @@
     description: >
       draft → placed → confirmed → dispatched → delivered, with cancellation
       allowed at any point before delivery. Out-of-order moves are refused.
+      A dispatched order that did not arrive becomes failed_delivery, which
+      is not an end state: it can go back to dispatched for another attempt,
+      straight to delivered, or to cancelled if the farmer finally refuses.
+      failureReason is required for failed_delivery and refused otherwise.
     requestBody:
       required: true
       content:
@@ -522,11 +526,41 @@
             type: object
             required: [status]
             properties:
-              status: { type: string, enum: [draft, placed, confirmed, dispatched, delivered, cancelled] }
+              status: { type: string, enum: [draft, placed, confirmed, dispatched, failed_delivery, delivered, cancelled] }
+              failureReason: { type: string, enum: [farmer_not_available, bad_road, rejected, phone_off], description: Required when status is failed_delivery. }
+              failureNote: { type: string }
               notes: { type: string }
     responses:
       '200': { description: Order moved, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '400': { description: failed_delivery was sent with no failureReason }
       '409': { description: That move is not allowed from the order's current status }
+
+/partner/orders/{orderId}/payment:
+  parameters:
+    - name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Supply]
+    summary: Record whether an order has been paid for
+    description: >
+      Separate from the status track, because payment and delivery are
+      independent: an order may be paid before dispatch, settled on the
+      doorstep, or delivered on credit and paid weeks later. paid_at is set
+      and cleared here and nowhere else. A draft cannot be paid for.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [paymentStatus]
+            properties:
+              paymentStatus: { type: string, enum: [unpaid, paid] }
+    responses:
+      '200': { description: Payment recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: Already in that state, or the order is still a draft }
 
 /partner/intake:
   get:

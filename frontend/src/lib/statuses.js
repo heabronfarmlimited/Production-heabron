@@ -77,8 +77,19 @@ export const STATUS_LABELS = Object.freeze({
     'placed',
     'confirmed',
     'dispatched',
+    // A dispatched order that did not arrive. Not an end state: the van
+    // goes again. Ordered next to `dispatched` because that is where it
+    // sits in the journey, not at the end with the outcomes.
+    'failed_delivery',
     'delivered',
     'cancelled',
+  ]),
+  supplier_payment_status: Object.freeze(['unpaid', 'paid']),
+  supplier_delivery_failure_reason: Object.freeze([
+    'farmer_not_available',
+    'bad_road',
+    'rejected',
+    'phone_off',
   ]),
   processor_batch_status: Object.freeze(['open', 'closed', 'shipped']),
 });

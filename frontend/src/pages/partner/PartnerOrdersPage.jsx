@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { SubjectPicker, subjectToBody } from '@/components/partner/SubjectPicker';
 import { asRows, formatDate, formatNaira, relativeTime } from '@/lib/utils';
-import { statusTabs } from '@/lib/statuses';
+import { statusTabs, statusValues } from '@/lib/statuses';
 
 /**
  * Input orders placed for the cooperatives and farmers disclosed to this
@@ -41,19 +41,40 @@ const STATUS_FILTERS = statusTabs('supplier_order_status', [
   ['placed', 'Placed'],
   ['confirmed', 'Confirmed'],
   ['dispatched', 'Dispatched'],
+  ['failed_delivery', 'Failed delivery'],
   ['delivered', 'Delivered'],
   ['cancelled', 'Cancelled'],
 ]).map(([value, label]) => ({ value, label }));
 
-/** Mirrors the server's own flow table. */
+/**
+ * Mirrors the server's own flow table.
+ *
+ * `failed_delivery` is not an end state — the van goes again — so it offers
+ * a retry back to dispatched as well as the outcomes.
+ */
 const NEXT_MOVES = {
   draft: [['placed', 'Place']],
   placed: [['confirmed', 'Confirm']],
   confirmed: [['dispatched', 'Dispatch']],
-  dispatched: [['delivered', 'Mark delivered']],
+  dispatched: [['delivered', 'Mark delivered'], ['failed_delivery', 'Delivery failed']],
+  failed_delivery: [['dispatched', 'Try again'], ['delivered', 'Mark delivered']],
   delivered: [],
   cancelled: [],
 };
+
+/** Through the guard, so a typo cannot send an unknown value to the API. */
+const [FAILED_DELIVERY] = statusValues('supplier_order_status', ['failed_delivery']);
+const [UNPAID, PAID] = statusValues('supplier_payment_status', ['unpaid', 'paid']);
+
+const FAILURE_REASONS = statusValues('supplier_delivery_failure_reason', [
+  'farmer_not_available',
+  'bad_road',
+  'rejected',
+  'phone_off',
+]).map((value, i) => ({
+  value,
+  label: ['Farmer not available', 'Bad road', 'Rejected by farmer', 'Phone off'][i],
+}));
 
 const BLANK_LINE = { productId: '', quantity: '', unitPrice: '' };
 
@@ -61,6 +82,8 @@ export default function PartnerOrdersPage() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
+  /** The order whose delivery failed, while the reason is being chosen. */
+  const [failing, setFailing] = useState(null);
   const [open, setOpen] = useState(false);
   const [subject, setSubject] = useState(null);
   const [expectedDate, setExpectedDate] = useState('');
@@ -98,12 +121,33 @@ export default function PartnerOrdersPage() {
   });
 
   const move = useMutation({
-    mutationFn: ({ id, next }) => api.patch(`/partner/orders/${id}/status`, { status: next }),
+    mutationFn: ({ id, next, failureReason, failureNote }) =>
+      api.patch(`/partner/orders/${id}/status`, {
+        status: next,
+        // Only sent for a failed delivery — the server refuses it otherwise,
+        // because a reason attached to a successful delivery is noise that
+        // would show up in the count of why deliveries fail.
+        ...(next === FAILED_DELIVERY ? { failureReason, failureNote: failureNote || undefined } : {}),
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['partner-orders'] });
+      setFailing(null);
       toast.success('Order updated');
     },
     onError: (e) => toast.error(e?.message || 'Could not update the order'),
+  });
+
+  /*
+    Payment is its own call, not a step in the flow: an order can be paid
+    before it is dispatched, on the doorstep, or weeks after delivery.
+  */
+  const pay = useMutation({
+    mutationFn: ({ id, next }) => api.patch(`/partner/orders/${id}/payment`, { paymentStatus: next }),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['partner-orders'] });
+      toast.success(v.next === PAID ? 'Marked paid' : 'Marked unpaid');
+    },
+    onError: (e) => toast.error(e?.message || 'Could not record the payment'),
   });
 
   const rows = data?.data || [];
@@ -201,7 +245,45 @@ export default function PartnerOrdersPage() {
             align: 'right',
             render: (r) => <span className="font-semibold tabular">{formatNaira(r.total_amount)}</span>,
           },
-          { key: 'status', label: 'Status', render: (r) => <StatusPill status={r.status} /> },
+          {
+            key: 'status',
+            label: 'Status',
+            render: (r) => (
+              <div className="min-w-0">
+                <StatusPill status={r.status} />
+                {/* Why it failed, and how many times the van has been out.
+                    A second failed attempt is a different conversation. */}
+                {r.status === FAILED_DELIVERY && r.failure_reason ? (
+                  <p className="mt-1 text-meta text-rust-600">
+                    {FAILURE_REASONS.find((x) => x.value === r.failure_reason)?.label || r.failure_reason}
+                    {r.delivery_attempts > 1 ? ` · attempt ${r.delivery_attempts}` : ''}
+                  </p>
+                ) : null}
+              </div>
+            ),
+          },
+          {
+            key: 'payment_status',
+            label: 'Payment',
+            render: (r) =>
+              r.status === 'draft' ? (
+                <span className="text-meta text-slate-400">—</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={pay.isPending && pay.variables?.id === r.id}
+                  onClick={() => pay.mutate({ id: r.id, next: r.payment_status === PAID ? UNPAID : PAID })}
+                  className={`rounded-full border px-2.5 py-1 text-meta font-medium transition-colors ${
+                    r.payment_status === PAID
+                      ? 'border-forest-200 bg-forest-50 text-forest-700 hover:border-forest-300'
+                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300'
+                  }`}
+                  title={r.payment_status === PAID ? 'Mark unpaid' : 'Mark paid'}
+                >
+                  {r.payment_status === PAID ? 'Paid' : 'Unpaid'}
+                </button>
+              ),
+          },
           {
             key: 'expected_date',
             label: 'Expected',
@@ -223,7 +305,14 @@ export default function PartnerOrdersPage() {
                       key={next}
                       variant="ghost"
                       loading={move.isPending && move.variables?.id === r.id}
-                      onClick={() => move.mutate({ id: r.id, next })}
+                      // A failed delivery cannot be recorded without a
+                      // reason, so it asks rather than firing a request the
+                      // server will refuse.
+                      onClick={() =>
+                        next === FAILED_DELIVERY
+                          ? setFailing({ id: r.id, orderNo: r.order_no, reason: '', note: '' })
+                          : move.mutate({ id: r.id, next })
+                      }
                     >
                       {label}
                     </Button>
@@ -352,6 +441,65 @@ export default function PartnerOrdersPage() {
           </div>
           <Field label="Notes">
             <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
+        </div>
+      </Modal>
+
+      {/*
+        WHY A FAILED DELIVERY ASKS BEFORE IT RECORDS.
+
+        The reason is the whole point of the status: it exists so failures
+        can be counted by cause, and "bad road" eleven times in one LGA is
+        an operational decision that cannot be read out of a notes field.
+        The server and the database both refuse a failure without one, so
+        asking here is what turns a constraint violation into a question.
+      */}
+      <Modal
+        open={Boolean(failing)}
+        onClose={() => setFailing(null)}
+        title={`Delivery failed${failing?.orderNo ? ` — ${failing.orderNo}` : ''}`}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setFailing(null)}>Cancel</Button>
+            <Button
+              loading={move.isPending}
+              disabled={!failing?.reason}
+              onClick={() =>
+                move.mutate({
+                  id: failing.id,
+                  next: FAILED_DELIVERY,
+                  failureReason: failing.reason,
+                  failureNote: failing.note,
+                })
+              }
+            >
+              Record failed delivery
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            The order stays open. You can send the van again, or mark it delivered if the
+            goods reach the farmer another way.
+          </p>
+          <Field label="What happened?" required>
+            <Select
+              value={failing?.reason || ''}
+              onChange={(e) => setFailing((x) => ({ ...x, reason: e.target.value }))}
+            >
+              <option value="">Choose a reason</option>
+              {FAILURE_REASONS.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Anything else" hint="Optional — for whoever picks this up next.">
+            <Textarea
+              rows={2}
+              value={failing?.note || ''}
+              onChange={(e) => setFailing((x) => ({ ...x, note: e.target.value }))}
+            />
           </Field>
         </div>
       </Modal>

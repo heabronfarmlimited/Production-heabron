@@ -1021,6 +1021,27 @@ const createOrder = Joi.object({
 const updateOrderStatus = Joi.object({
   status: Joi.string().valid(...ENUM_LABELS.supplier_order_status).required(),
   notes: Joi.string().max(2000).allow('', null).optional(),
+  /*
+    Required when the status is `failed_delivery`, and refused otherwise.
+
+    The reason is the whole point of that status — it exists so failures can
+    be counted by cause — and an enum rather than free text for the same
+    reason. Joi enforces the pairing here so the request is rejected with a
+    sentence rather than reaching the database and coming back as a check
+    constraint violation.
+  */
+  failureReason: Joi.string()
+    .valid(...ENUM_LABELS.supplier_delivery_failure_reason)
+    .when('status', {
+      is: 'failed_delivery',
+      then: Joi.required(),
+      otherwise: Joi.forbidden(),
+    }),
+  failureNote: Joi.string().max(2000).allow('', null).optional(),
+});
+
+const updateOrderPayment = Joi.object({
+  paymentStatus: Joi.string().valid(...ENUM_LABELS.supplier_payment_status).required(),
 });
 
 const createIntake = Joi.object({
@@ -1119,6 +1140,7 @@ module.exports = {
   addPrice,
   createOrder,
   updateOrderStatus,
+  updateOrderPayment,
   createIntake,
   createBatch,
   updateBatch,

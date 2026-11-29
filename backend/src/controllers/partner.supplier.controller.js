@@ -308,7 +308,22 @@ async function updateOrderStatus(req, res) {
     draft: ['placed', 'cancelled'],
     placed: ['confirmed', 'cancelled'],
     confirmed: ['dispatched', 'cancelled'],
-    dispatched: ['delivered', 'cancelled'],
+    dispatched: ['delivered', 'failed_delivery', 'cancelled'],
+    /*
+      A FAILED DELIVERY IS NOT AN END STATE.
+
+      The van reached the village and came back full. It goes again, so this
+      must return to `dispatched`; it can also be marked delivered directly,
+      because somebody often hands the goods over on the second trip and
+      records the outcome rather than the journey. Only if the farmer finally
+      refuses does it become `cancelled`.
+
+      Before this existed, such an order either sat in `dispatched` for ever
+      or was marked `cancelled` — which says the order was called off, and
+      loses both the fact that the goods travelled and the money that may
+      already have changed hands.
+    */
+    failed_delivery: ['dispatched', 'delivered', 'cancelled'],
     delivered: [],
     cancelled: [],
   };
@@ -322,9 +337,31 @@ async function updateOrderStatus(req, res) {
   }
 
   const patch = { status: next };
-  if (next === 'placed') patch.placed_at = new Date().toISOString();
-  if (next === 'delivered') patch.delivered_at = new Date().toISOString();
+  const now = new Date().toISOString();
+  if (next === 'placed') patch.placed_at = now;
+  if (next === 'delivered') patch.delivered_at = now;
   if (req.body.notes !== undefined) patch.notes = req.body.notes;
+
+  /*
+    WHY A FAILED DELIVERY HAS TO CARRY A REASON.
+
+    The point of the status is to be counted by cause: "bad road" eleven
+    times in one LGA is an operational decision, and it cannot be read out
+    of a notes field. The database refuses the row without one
+    (`supplier_order_failure_has_reason`); rejecting it here gives the
+    person a sentence instead of a constraint violation.
+  */
+  if (next === 'failed_delivery') {
+    if (!req.body.failureReason) {
+      throw new ModuleAccessError('Say why the delivery failed.', 400);
+    }
+    patch.failure_reason = req.body.failureReason;
+    patch.failure_note = req.body.failureNote || null;
+    patch.failed_at = now;
+    // How many times the van has been out. A second failure on one order is
+    // a different conversation from a first.
+    patch.delivery_attempts = Number(existing.delivery_attempts || 0) + 1;
+  }
 
   const { data, error } = await sb
     .from('supplier_orders')
@@ -347,6 +384,60 @@ async function updateOrderStatus(req, res) {
   return ok(res, data);
 }
 
+/**
+ * PATCH /partner/orders/:orderId/payment — unpaid or paid.
+ *
+ * Its own endpoint rather than a field on the status update, because
+ * payment and delivery are independent: an order can be paid before it is
+ * dispatched, settled on the doorstep, or delivered on credit and paid
+ * three weeks later. Folding payment into the status flow would force an
+ * order through one to record the other.
+ *
+ * `paid_at` is written here and nowhere else. The database requires the two
+ * to agree (`supplier_order_paid_at_matches_status`), so a row that says
+ * paid with no date cannot exist — but only if one place sets both.
+ */
+async function updateOrderPayment(req, res) {
+  const sb = supabaseAdmin();
+  const partnerId = req.user.partnerId;
+  const existing = await loadOwned(sb, 'supplier_orders', req.params.orderId, partnerId);
+  const next = req.body.paymentStatus;
+
+  if (existing.payment_status === next) {
+    throw new ModuleAccessError(`This order is already marked ${next}.`, 409);
+  }
+  // A draft is not an order yet, so there is nothing to have been paid for.
+  if (existing.status === 'draft') {
+    throw new ModuleAccessError('Place the order before recording payment.', 409);
+  }
+
+  const patch = {
+    payment_status: next,
+    // Cleared on the way back to unpaid: a date left behind would outlive
+    // the fact it recorded and break the constraint above.
+    paid_at: next === 'paid' ? new Date().toISOString() : null,
+  };
+
+  const { data, error } = await sb
+    .from('supplier_orders')
+    .update(patch)
+    .eq('id', existing.id)
+    .eq('partner_id', partnerId)
+    .select('*, supplier_order_items(*)')
+    .single();
+  if (error) throw error;
+
+  await logActivity({
+    actor: req.user,
+    action: `order_marked_${next}`,
+    entityType: 'supplier_order',
+    entityId: data.id,
+    metadata: { orderNo: data.order_no, from: existing.payment_status },
+  });
+
+  return ok(res, data);
+}
+
 module.exports = {
   listProducts,
   createProduct,
@@ -356,4 +447,5 @@ module.exports = {
   getOrder,
   createOrder,
   updateOrderStatus,
+  updateOrderPayment,
 };

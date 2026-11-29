@@ -126,11 +126,44 @@ const requireAdmin = (req, res, next) => {
   return next();
 };
 
-const requirePartner = (req, res, next) => {
+const requirePartner = async (req, res, next) => {
   if (!req.user) return unauthorized(res);
-  if (!PARTNER_ROLES.includes(req.user.role)) return forbidden(res, 'Partner only');
-  if (!req.user.partnerId) return forbidden(res, 'Partner organization not linked');
-  if (req.user.status !== 'active') return forbidden(res, `Account is ${req.user.status}`);
+  // Captured before the await below: assigning to `req.user.x` after an
+  // await is the pattern `require-atomic-updates` flags, and holding the
+  // reference makes it plain that the object cannot have been swapped.
+  const user = req.user;
+  if (!PARTNER_ROLES.includes(user.role)) return forbidden(res, 'Partner only');
+  if (!user.partnerId) return forbidden(res, 'Partner organization not linked');
+  if (user.status !== 'active') return forbidden(res, `Account is ${user.status}`);
+
+  /*
+   * What KIND of organisation this is — lender, insurer, supplier,
+   * processor.
+   *
+   * Loaded here rather than carried in the token, for the same reason as
+   * `role` and `orgRole` above: an organisation reclassified by an
+   * administrator must reach the right modules on its next request, not at
+   * its next sign-in. It is read once per request and every partner module
+   * guard reads it from here, so the modules cost no extra query.
+   */
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from('partners')
+      .select('org_type, status')
+      .eq('id', user.partnerId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return forbidden(res, 'Partner organization not found');
+    // An organisation suspended after this user signed in must stop here,
+    // not at the first endpoint that happens to check.
+    if (data.status && data.status !== 'active') {
+      return forbidden(res, `Your organisation is ${data.status}`);
+    }
+    user.orgType = data.org_type || null;
+  } catch (err) {
+    return next(err);
+  }
+
   return next();
 };
 

@@ -129,6 +129,27 @@ function errorHandler(err, req, res, next) {
     return fail(res, 403, 'FORBIDDEN', err.message);
   }
 
+  /*
+   * An error a service threw on purpose, with the status and wording it
+   * wants the client to see.
+   *
+   * Services throw rather than return when a check must not be skippable —
+   * a partner-module authorisation failure, for instance, where a returned
+   * value a caller forgets to read is worse than no check at all. Only
+   * `expose: true` errors have their message shown; anything else still
+   * falls through to the generic 500 below, so this cannot leak an internal
+   * message by accident.
+   */
+  if (err && err.expose === true && Number.isInteger(err.status)) {
+    const status = err.status >= 400 && err.status < 600 ? err.status : 400;
+    const CODES = { 400: 'BAD_REQUEST', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT' };
+    logger.warn(
+      { err: err.message, status, path: req.originalUrl, method: req.method },
+      'request refused',
+    );
+    return fail(res, status, CODES[status] || 'BAD_REQUEST', err.message);
+  }
+
   const mapped = err && err.code ? PG_STATUS[err.code] : null;
 
   logger.error(

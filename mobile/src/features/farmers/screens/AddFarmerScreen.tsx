@@ -136,7 +136,7 @@ export function AddFarmerScreen(props: AddFarmerScreenProps = {}) {
     );
     queue.reload();
     showSuccess(
-      'Saved on this device. It will be sent again automatically, and you can retry it yourself from Sync Queue.',
+      'Saved on this device. It will be sent again automatically, and gets its ID once it reaches Heabron. You can retry it yourself from Sync Queue.',
     );
     router.back();
   };
@@ -220,7 +220,7 @@ export function AddFarmerScreen(props: AddFarmerScreenProps = {}) {
       );
       queue.reload();
       showSuccess(
-        'You are offline. Farmer has been saved locally and will be uploaded when you have a connection.',
+        'Saved on this device. It will upload when you have a connection, and Heabron will give it an ID then.',
       );
       router.back();
       return;

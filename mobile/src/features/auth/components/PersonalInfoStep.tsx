@@ -20,14 +20,14 @@ import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
 import { AppTextField } from '../../../components/AppTextField';
 import { DateField } from '../../../components/DateField';
 import { StateLgaDropdown } from '../../../components/StateLgaDropdown';
+import { Button } from '../../../components/ui/Button';
 import { routes } from '../../../core/navigation/routes';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { palette, radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 import { showError } from '../../../core/utils/toast';
 import { uploadFile } from '../api/authApi';
 import { useCompleteSignup } from '../hooks/useAuth';
@@ -135,16 +135,16 @@ export function PersonalInfoStep() {
           ) : (
             <View style={styles.selfiePlaceholder}>
               <View style={styles.cameraChip}>
-                <CameraIcon color={colors.primary} size={28} />
+                <CameraIcon color={theme.textOnBrand} size={26} />
               </View>
-              <View style={{ height: h(14) }} />
+              <View style={styles.chipGap} />
               <Text style={styles.selfieLabel}>Tap to take your selfie</Text>
             </View>
           )}
         </View>
       </Pressable>
 
-      <View style={{ height: h(24) }} />
+      <View style={styles.afterSelfie} />
 
       <Controller
         control={control}
@@ -165,7 +165,7 @@ export function PersonalInfoStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <Controller
         control={control}
@@ -188,7 +188,7 @@ export function PersonalInfoStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <Controller
         control={control}
@@ -209,7 +209,7 @@ export function PersonalInfoStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <Controller
         control={control}
@@ -230,7 +230,7 @@ export function PersonalInfoStep() {
         )}
       />
 
-      <View style={{ height: h(16) }} />
+      <View style={styles.gap} />
 
       <StateLgaDropdown
         state={state}
@@ -241,12 +241,12 @@ export function PersonalInfoStep() {
         lgaError={errors.lga?.message}
       />
 
-      <View style={{ height: h(68) }} />
-
-      <AppButton
-        text="Submit"
+      <Button
+        label="Submit application"
+        size="large"
         loading={isPending}
         onPress={handleSubmit(onSubmit)}
+        style={styles.action}
         testID="register-submit"
       />
     </View>
@@ -254,45 +254,52 @@ export function PersonalInfoStep() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
-  selfieWrap: {
-    alignSelf: 'center',
-  },
+  container: { alignSelf: 'stretch' },
+  gap: { height: space.base },
+  afterSelfie: { height: space.xl },
+
+  selfieWrap: { alignSelf: 'center' },
+  /*
+   * The ring was 150pt across with a `rgba(46,139,87,0.35)` border and a
+   * `rgba(46,139,87,0.08)` fill — a 3%-contrast tint that read as a faint
+   * smudge rather than as a control, with the prompt inside it in 12pt
+   * brand green on that same tint (about 2.9:1).
+   *
+   * It is 132pt now with a solid border and the sunken surface behind it,
+   * the camera sits on a filled brand chip so it is obviously pressable,
+   * and the prompt is the normal muted label at a readable size.
+   */
   selfieRing: {
-    width: r(150),
-    height: r(150),
-    borderRadius: r(150),
-    borderWidth: 2,
-    // Dart: AppColors.primary.withValues(alpha: 0.35)
-    borderColor: 'rgba(46, 139, 87, 0.35)',
+    width: 132,
+    height: 132,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: palette.surfaceSunken,
     overflow: 'hidden',
   },
-  selfieImage: {
-    width: '100%',
-    height: '100%',
-  },
+  selfieImage: { width: '100%', height: '100%' },
   selfiePlaceholder: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    // Dart: AppColors.primary.withValues(alpha: 0.08)
-    backgroundColor: 'rgba(46, 139, 87, 0.08)',
-    paddingHorizontal: r(12),
+    paddingHorizontal: space.md,
   },
   cameraChip: {
-    padding: r(14),
-    borderRadius: r(100),
-    // Dart: AppColors.primary.withValues(alpha: 0.18)
-    backgroundColor: 'rgba(46, 139, 87, 0.18)',
+    width: 52,
+    height: 52,
+    borderRadius: radius.full,
+    backgroundColor: theme.surfaceBrand,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  chipGap: { height: space.sm },
   selfieLabel: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(12),
-    color: colors.primary,
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    ...staticType('caption'),
+    color: theme.textMuted,
+    fontFamily: fontWeights.medium,
     textAlign: 'center',
   },
+
+  action: { marginTop: space.lg },
 });

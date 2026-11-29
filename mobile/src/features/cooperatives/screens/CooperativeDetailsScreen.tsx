@@ -39,7 +39,7 @@ import { AppButton } from '../../../components/AppButton';
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { Icon } from '../../../components/Icon';
-import { GradeMark, type Grade } from '../../../components/ui/Status';
+import { GradeMark, RecordId, type Grade } from '../../../components/ui/Status';
 import { routes } from '../../../core/navigation/routes';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
@@ -141,6 +141,9 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
           <Text style={styles.name} numberOfLines={4}>
             {titleCase(cooperative.name)}
           </Text>
+          <View style={styles.idLine}>
+            <RecordId id={cooperative.publicId} />
+          </View>
           <Text style={styles.location} numberOfLines={2}>
             {cooperativeLocation({
               ...cooperative,
@@ -445,6 +448,7 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
 }
 
 const styles = StyleSheet.create({
+  idLine: { marginTop: 4, marginBottom: 4 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',

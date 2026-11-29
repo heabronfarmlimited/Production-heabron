@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, TierPill, EmptyState } from '@/components/ui/Card';
+import { Card, Code, TierPill, EmptyState } from '@/components/ui/Card';
 import { FilterBar, SearchField, GradeFilter } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatDate, formatScore } from '@/lib/utils';
@@ -34,6 +34,18 @@ export default function FarmersPage() {
           </div>
           <div className="min-w-0">
             <p className="font-medium text-ink truncate">{r.full_name}</p>
+            {/*
+              The farmer's public ID, under the name.
+
+              This row showed the name over the cooperative and no ID at
+              all, which is what the review meant by the ID not being
+              visible in the portal. The cooperative moves to its own
+              column's worth of space below it; the ID is what somebody
+              searches, quotes and reads back.
+            */}
+            <p className="truncate">
+              <Code value={r.public_id} className="text-xs" />
+            </p>
             <p className="text-xs text-smoke truncate">{r.cooperatives?.name || '—'}</p>
           </div>
         </div>

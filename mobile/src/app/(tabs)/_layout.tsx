@@ -43,7 +43,9 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="cooperatives"
         options={{
-          title: 'Cooperatives',
+          // 'Cooperatives' does not fit a fifth of a 360pt screen at 11pt:
+          // it rendered as "Cooperativ…". The screen keeps its full name.
+          title: 'Co-ops',
           tabBarIcon: ({ focused }) => (
             <TabBarIcon name="cooperatives" focused={focused} />
           ),
@@ -61,7 +63,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="activities"
         options={{
-          title: 'Activities',
+          title: 'Activity',
           tabBarIcon: ({ focused }) => (
             <TabBarIcon name="activities" focused={focused} />
           ),

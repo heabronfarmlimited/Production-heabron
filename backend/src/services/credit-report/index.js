@@ -424,7 +424,7 @@ async function buildFarmerReport(farmerId, { issuedAt = new Date().toISOString()
 
   const { data: farmer, error: farmerErr } = await sb
     .from('farmers')
-    .select('*, cooperatives(id, name, state, lga), farm_profiles(*), credit_scores(*)')
+    .select('*, cooperatives(id, public_id, name, state, lga), farm_profiles(*), credit_scores(*)')
     .eq('id', farmerId)
     .maybeSingle();
   if (farmerErr) throw farmerErr;
@@ -553,12 +553,16 @@ async function buildFarmerReport(farmerId, { issuedAt = new Date().toISOString()
     subject: {
       kind: 'farmer',
       id: farmer.id,
+      // The readable ID, on every report and every export made from one.
+      // The UUID above is a join key; this is what a lender quotes back.
+      publicId: farmer.public_id || null,
       fullName: farmer.full_name,
       gender: farmer.gender || null,
       // Masked. Raw NIN and BVN never appear in a partner-facing document.
       phoneMasked: maskPhone(farmer.phone),
       cooperative: farmer.cooperatives?.name || null,
       cooperativeId: farmer.cooperatives?.id || null,
+      cooperativePublicId: farmer.cooperatives?.public_id || null,
       location: [farmer.lga, farmer.state].filter(Boolean).join(', ') || null,
       farm: {
         // Total land across all of the farmer's farms. This is the figure a
@@ -683,6 +687,7 @@ async function buildCooperativeReport(cooperativeId, { issuedAt = new Date().toI
     subject: {
       kind: 'cooperative',
       id: coop.id,
+      publicId: coop.public_id || null,
       name: coop.name,
       registrationNumber: coop.registration_number || null,
       location: [coop.lga, coop.state].filter(Boolean).join(', ') || null,

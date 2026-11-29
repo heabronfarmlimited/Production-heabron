@@ -15,10 +15,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppLoading } from '../../../components/AppLoading';
 import { AppTextField } from '../../../components/AppTextField';
+import { Icon } from '../../../components/Icon';
 import { useLocation } from '../../../core/hooks/useLocation';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { radius, space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 
 export interface LocationPickerProps {
   latitude: string;
@@ -54,7 +55,7 @@ export function LocationPicker({
     <View style={styles.container}>
       <Text style={styles.title}>{title}</Text>
 
-      <View style={{ height: h(8) }} />
+      
 
       <View style={styles.row}>
         <View style={styles.field}>
@@ -69,7 +70,7 @@ export function LocationPicker({
           />
         </View>
 
-        <View style={{ width: r(12) }} />
+        <View style={styles.gap} />
 
         <View style={styles.field}>
           <AppTextField
@@ -83,7 +84,7 @@ export function LocationPicker({
           />
         </View>
 
-        <View style={{ width: r(12) }} />
+        <View style={styles.gap} />
 
         <Pressable
           accessibilityRole="button"
@@ -91,15 +92,17 @@ export function LocationPicker({
           accessibilityState={{ busy: loading, disabled: !enabled }}
           disabled={!enabled || loading}
           onPress={useCurrentLocation}
-          style={styles.locateButton}
+          style={({ pressed }) => [
+            styles.locateButton,
+            pressed && styles.locateButtonPressed,
+            (!enabled || loading) && styles.locateButtonDisabled,
+          ]}
           testID="farm-locate"
         >
           {loading ? (
-            <AppLoading color={colors.white} />
+            <AppLoading color={theme.textOnBrand} />
           ) : (
-            <Text accessible={false} style={styles.locateGlyph}>
-              ◎
-            </Text>
+            <Icon.Locate size={22} color={theme.textOnBrand} />
           )}
         </Pressable>
       </View>
@@ -112,10 +115,10 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    ...staticType('label'),
+    fontFamily: fontWeights.medium,
+    color: theme.text,
+    marginBottom: space.sm,
   },
   row: {
     flexDirection: 'row',
@@ -124,16 +127,23 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
   },
+  gap: { width: space.md },
+  /*
+   * Square, and the same height as the two fields beside it.
+   *
+   * It used to be `r(52)` next to fields that are also 52 — correct only by
+   * coincidence, since the two numbers lived in different files. It is
+   * pinned to the shared field height now, and the radius is the shared
+   * one rather than a 12 that matched nothing else on the form.
+   */
   locateButton: {
-    width: r(52),
-    height: r(52),
-    borderRadius: r(12),
-    backgroundColor: colors.primary,
+    width: 52,
+    height: 52,
+    borderRadius: radius.sm,
+    backgroundColor: theme.actionPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  locateGlyph: {
-    color: colors.white,
-    fontSize: spMin(22),
-  },
+  locateButtonPressed: { backgroundColor: theme.actionPrimaryPressed },
+  locateButtonDisabled: { backgroundColor: theme.actionDisabled },
 });

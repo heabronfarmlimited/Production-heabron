@@ -11,7 +11,7 @@ import {
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, EmptyState, StatusPill } from '@/components/ui/Card';
+import { Card, EmptyState, StatusPill, Code } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Textarea } from '@/components/ui/Input';
@@ -102,7 +102,23 @@ export default function ConsentPage() {
       key: 'entity',
       label: 'For',
       render: (r) => (
-        <span className="capitalize text-smoke">{r.entity_type || '—'}</span>
+        <div className="min-w-0">
+          <p className="capitalize text-smoke">{r.entity_type || '—'}</p>
+          {/*
+            Which farmer or cooperative this consent is about.
+
+            The register showed only the word "farmer", so two consents
+            captured the same morning were indistinguishable. A consent
+            whose entity is blank is one captured but not yet attached to a
+            record — that is a real state in this flow, not an error, and
+            it reads as "Not attached" rather than a dash.
+          */}
+          {r.entity_id ? (
+            <Code value={r.entity_public_id} className="text-xs" />
+          ) : (
+            <span className="text-xs text-slate-400">Not attached yet</span>
+          )}
+        </div>
       ),
     },
     {

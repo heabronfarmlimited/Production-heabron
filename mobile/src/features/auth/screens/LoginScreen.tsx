@@ -26,6 +26,7 @@ import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BrandMark } from '../../../components/BrandMark';
 import { Icon } from '../../../components/Icon';
 import { Button } from '../../../components/ui/Button';
 import { PasswordField, TextField } from '../../../components/ui/Field';
@@ -59,14 +60,14 @@ export function LoginScreen() {
     <Screen edges={['top', 'bottom']} background={theme.surface}>
       <View style={styles.head}>
         {/*
-          The brand mark, drawn rather than photographed.
-          The header was a stock field photograph stretched across the top,
+          The real logo, vector, at the top of the screen where somebody is
+          about to type a password.
+
+          It replaced a stock field photograph stretched across the top,
           which on a 360pt screen took 180pt of the only screen an agent
-          sees before they can work.
+          sees before they can work — but the brand itself belongs here.
         */}
-        <View style={styles.mark}>
-          <Icon.Farmer size={26} color={theme.textOnBrand} />
-        </View>
+        <BrandMark size={52} variant="full" />
         <Text style={[type('title'), styles.title]}>Sign in</Text>
         <Text style={[type('body'), styles.subtitle]}>
           CoopScore field agent. Use the email Heabron registered for you.
@@ -144,16 +145,7 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  head: { paddingTop: space.xxl, paddingBottom: space.xl },
-  mark: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: theme.surfaceBrand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.lg,
-  },
+  head: { paddingTop: space.xxl, paddingBottom: space.xl, gap: space.lg },
   title: { fontFamily: fontWeights.bold, color: theme.text },
   subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 320 },
 

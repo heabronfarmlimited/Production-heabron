@@ -8,18 +8,24 @@
  */
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { colors } from '../core/theme/colors';
-import { r } from '../core/theme/responsive';
+import { palette, radius, theme } from '../core/theme/tokens';
 
 export interface AppLoadingProps {
   /** 0..1 for determinate progress; omit for a spinner. */
   value?: number;
-  /** Dart default: `AppColors.white`. */
+  /**
+   * Defaults to the brand green, not white.
+   *
+   * Dart defaulted to `AppColors.white`, so any `<AppLoading />` written
+   * without a colour was a white spinner on an off-white canvas — present,
+   * animating, and invisible. White is right only over a filled brand
+   * surface, and those call sites ask for it.
+   */
   color?: string;
   size?: 'small' | 'large';
 }
 
-export function AppLoading({ value, color = colors.white, size = 'small' }: AppLoadingProps) {
+export function AppLoading({ value, color = theme.actionPrimary, size = 'small' }: AppLoadingProps) {
   if (value != null) {
     const pct = Math.max(0, Math.min(1, value));
     return (
@@ -36,14 +42,11 @@ export function AppLoading({ value, color = colors.white, size = 'small' }: AppL
 
 const styles = StyleSheet.create({
   track: {
-    height: r(3),
-    borderRadius: r(2),
-    backgroundColor: colors.secondary200,
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: palette.surfaceSunken,
     overflow: 'hidden',
     alignSelf: 'stretch',
   },
-  fill: {
-    height: '100%',
-    borderRadius: r(2),
-  },
+  fill: { height: '100%', borderRadius: radius.full },
 });

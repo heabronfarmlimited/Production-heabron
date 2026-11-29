@@ -11,7 +11,7 @@ const { ADMIN_ROLES } = require('../middleware/auth');
 const { shapeFarmers } = require('../utils/shapeFarmer');
 const { assertCooperativeAccess } = require('../utils/ownership');
 const logger = require('../utils/logger');
-const { containsPattern } = require('../utils/search');
+const { nameOrPublicId } = require('../utils/search');
 
 function toRow(input, userId) {
   return {
@@ -55,7 +55,7 @@ async function list(req, res) {
   } else if (ADMIN_ROLES.includes(req.user.role) && agentId) {
     q = q.eq('created_by_agent_id', agentId);
   }
-  if (search) q = q.ilike('name', containsPattern(search));
+  if (search) q = q.or(nameOrPublicId(search, 'name'));
   if (state) q = q.eq('state', state);
   if (lga) q = q.eq('lga', lga);
   if (crop) q = q.contains('crops_supported', [crop]);

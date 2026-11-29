@@ -1,19 +1,42 @@
 /**
- * Dropdown — ported from lib/src/shared/app_dropdown.dart
+ * Dropdown — the original port of lib/src/shared/app_dropdown.dart.
  *
- * Dart used `DropdownButtonFormField<String>` with a floating label, a
- * `#D6DDEB` border and `menuMaxHeight: height * 0.6`. React Native has no
- * native picker that matches, so this renders a styled field that opens a
- * bottom-sheet list — which also works better on small screens with the long
- * LGA lists.
+ * Dart used `DropdownButtonFormField<String>`. React Native has no native
+ * picker that matches, so this renders a field that opens a bottom-sheet
+ * list — which also works better on small screens with the long LGA lists.
  *
- * Takes `Option[]` (label + API value) rather than the Dart `List<String>`, so
- * screens never send a display label to the API. See domainConstants.ts.
+ * Takes `Option[]` (label + API value) rather than the Dart `List<String>`,
+ * so screens never send a display label to the API. See domainConstants.ts.
+ *
+ * WHY THIS FILE STILL EXISTS
+ *
+ * `SelectField` in components/ui/Field.tsx is what new code uses. This is
+ * the third primitive on every form in the app — state, LGA, crop, gender,
+ * marital status, purpose, every enum the platform has — so its props are
+ * kept and its appearance is rebuilt on the tokens, the same way
+ * `AppTextField` and `AppButton` were.
+ *
+ * A BUG FIXED HERE, NOT STYLING
+ *
+ *   `maxHeight: screenHeight() * 0.6` was evaluated inside
+ *   `StyleSheet.create`, which runs once at import. The sheet kept the
+ *   height of whatever window the app launched in — so after an Android
+ *   split-screen resize, or on a Fold, the list was measured against a
+ *   window that no longer existed. It is measured per render now.
+ *
+ * AND THE APPEARANCE
+ *
+ *   The caret was a hand-rolled CSS triangle — three transparent borders
+ *   and a `colors.grey` top edge — approximating Material's
+ *   `arrow_drop_down`. It is the app's own chevron now, which is the same
+ *   glyph the rest of the app uses to mean "this opens".
+ *
+ *   The border was `#D6DDEB`, a blue-grey from the Dart theme that appears
+ *   nowhere else in this design, and it never changed: a dropdown with a
+ *   validation error looked exactly like one without.
  */
 import { useMemo, useState } from 'react';
-import type {
-  StyleProp,
-  ViewStyle} from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import {
   FlatList,
   Modal,
@@ -21,20 +44,19 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View
+  useWindowDimensions,
+  View,
 } from 'react-native';
 
-import { Icon } from '../components/Icon';
 import type { Option } from '../core/api/domainConstants';
-import { colors } from '../core/theme/colors';
-import { r, screenHeight, spMin } from '../core/theme/responsive';
-import { theme } from '../core/theme/tokens';
-import { fontWeights, textTheme } from '../core/theme/typography';
+import { HIT, palette, radius, space, theme } from '../core/theme/tokens';
+import { fontWeights } from '../core/theme/typography';
+import { staticType } from '../core/theme/useResponsive';
 
-/** Dart border colour for the dropdown. */
-const BORDER = '#D6DDEB';
-/** Dart label colour. */
-const LABEL = '#6E798F';
+import { Icon } from './Icon';
+
+/** Matches the field height of `AppTextField` and `TextField`. */
+const FIELD_HEIGHT = 52;
 
 export interface AppDropdownProps<T extends string = string> {
   /** Placeholder shown when nothing is selected (Dart `label`). */
@@ -47,6 +69,8 @@ export interface AppDropdownProps<T extends string = string> {
   error?: string;
   enabled?: boolean;
   hasRequired?: boolean;
+  /** The rule for this field, shown under the label before a mistake. */
+  hint?: string;
   /** Adds a search box in the sheet. Auto-enabled past 12 options. */
   searchable?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -62,17 +86,16 @@ export function AppDropdown<T extends string = string>({
   error,
   enabled = true,
   hasRequired = false,
+  hint,
   searchable,
   style,
   testID,
 }: AppDropdownProps<T>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const { height: windowHeight } = useWindowDimensions();
 
-  const selected = useMemo(
-    () => options.find((o) => o.value === value),
-    [options, value],
-  );
+  const selected = useMemo(() => options.find((o) => o.value === value), [options, value]);
 
   const showSearch = searchable ?? options.length > 12;
 
@@ -92,7 +115,7 @@ export function AppDropdown<T extends string = string>({
       {title ? (
         <View style={styles.titleRow}>
           <Text style={styles.title}>{title}</Text>
-          {hasRequired ? <Text style={styles.required}> *</Text> : null}
+          {hasRequired ? <Text style={styles.required}>Required</Text> : null}
         </View>
       ) : null}
 
@@ -100,47 +123,74 @@ export function AppDropdown<T extends string = string>({
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={title ?? label}
+        accessibilityHint={error ?? hint}
         accessibilityState={{ expanded: open, disabled: !enabled }}
         disabled={!enabled}
         onPress={() => setOpen(true)}
-        style={[styles.field, !enabled && styles.fieldDisabled]}
+        style={({ pressed }) => [
+          styles.field,
+          error ? styles.fieldError : open ? styles.fieldOpen : null,
+          !enabled && styles.fieldDisabled,
+          pressed && enabled && styles.fieldPressed,
+        ]}
       >
-        <Text
-          style={[styles.value, !selected && styles.placeholder]}
-          numberOfLines={1}
-        >
+        <Text style={[styles.value, !selected && styles.placeholder]} numberOfLines={1}>
           {selected?.label ?? label}
         </Text>
-        <Caret />
+        <Icon.Expand size={20} color={enabled ? theme.textMuted : theme.textFaint} />
       </Pressable>
 
       {error ? (
-        <Text style={styles.error} numberOfLines={2}>
-          {error}
-        </Text>
+        <View style={styles.errorRow}>
+          <Icon.Warning size={14} color={theme.bad} />
+          <Text style={styles.error} numberOfLines={2}>
+            {error}
+          </Text>
+        </View>
+      ) : hint ? (
+        <Text style={styles.hint}>{hint}</Text>
       ) : null}
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="slide"
-        onRequestClose={close}
-      >
-        <Pressable style={styles.backdrop} onPress={close} />
-        <View style={styles.sheet}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+        {/* Now actually fills the screen, so a tap outside closes the sheet. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          style={styles.backdrop}
+          onPress={close}
+        />
+        <View style={[styles.sheet, { maxHeight: windowHeight * 0.7 }]}>
           <View style={styles.handle} />
-          <Text style={styles.sheetTitle}>{title ?? label}</Text>
+
+          <View style={styles.sheetHead}>
+            <Text style={styles.sheetTitle} numberOfLines={1}>
+              {title ?? label}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={close}
+              hitSlop={12}
+              style={styles.sheetClose}
+            >
+              <Icon.Close size={20} color={theme.textMuted} />
+            </Pressable>
+          </View>
 
           {showSearch ? (
-            <TextInput
-              style={styles.search}
-              placeholder="Search"
-              placeholderTextColor={colors.grey}
-              value={query}
-              onChangeText={setQuery}
-              autoCorrect={false}
-              autoCapitalize="none"
-            />
+            <View style={styles.searchWrap}>
+              <Icon.Search size={18} color={theme.textMuted} />
+              <TextInput
+                style={styles.search}
+                placeholder="Search"
+                placeholderTextColor={theme.textFaint}
+                value={query}
+                onChangeText={setQuery}
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+              />
+            </View>
           ) : null}
 
           <FlatList
@@ -148,27 +198,27 @@ export function AppDropdown<T extends string = string>({
             keyExtractor={(item) => item.value}
             keyboardShouldPersistTaps="handled"
             style={styles.list}
-            ListEmptyComponent={
-              <Text style={styles.empty}>No matches found</Text>
-            }
+            ListEmptyComponent={<Text style={styles.empty}>No matches found</Text>}
             renderItem={({ item }) => {
               const isSelected = item.value === value;
               return (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
-                  style={[styles.row, isSelected && styles.rowSelected]}
+                  style={({ pressed }) => [
+                    styles.row,
+                    isSelected && styles.rowSelected,
+                    pressed && !isSelected && styles.rowPressed,
+                  ]}
                   onPress={() => {
                     onChange(item.value);
                     close();
                   }}
                 >
-                  <Text
-                    style={[styles.rowText, isSelected && styles.rowTextSelected]}
-                  >
+                  <Text style={[styles.rowText, isSelected && styles.rowTextSelected]}>
                     {item.label}
                   </Text>
-                  {isSelected ? <Icon.Check size={16} color={theme.good} /> : null}
+                  {isSelected ? <Icon.Check size={18} color={theme.good} /> : null}
                 </Pressable>
               );
             }}
@@ -179,150 +229,117 @@ export function AppDropdown<T extends string = string>({
   );
 }
 
-/** Material `Icons.arrow_drop_down`. */
-function Caret() {
-  return (
-    <View
-      style={{
-        width: 0,
-        height: 0,
-        borderLeftWidth: r(5),
-        borderRightWidth: r(5),
-        borderTopWidth: r(6),
-        borderLeftColor: 'transparent',
-        borderRightColor: 'transparent',
-        borderTopColor: colors.grey,
-      }}
-    />
-  );
-}
-
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
+  container: { alignSelf: 'stretch' },
+
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: r(8),
+    alignItems: 'baseline',
+    gap: space.sm,
+    marginBottom: space.sm,
   },
-  title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-  },
-  required: {
-    color: colors.failure,
-    fontFamily: fontWeights.bold,
-    fontWeight: '700',
-  },
+  title: { ...staticType('label'), fontFamily: fontWeights.medium, color: theme.text },
+  required: { ...staticType('caption'), color: theme.textMuted },
+
   field: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: space.sm,
     borderWidth: 1,
-    borderColor: BORDER,
-    borderRadius: r(4),
-    backgroundColor: colors.white,
-    // Dart contentPadding: symmetric(horizontal: 16, vertical: 16)
-    paddingHorizontal: r(16),
-    paddingVertical: r(16),
-    minHeight: r(52),
+    borderColor: theme.border,
+    borderRadius: radius.sm,
+    backgroundColor: theme.surface,
+    paddingHorizontal: space.md,
+    minHeight: FIELD_HEIGHT,
   },
-  fieldDisabled: {
-    backgroundColor: colors.secondary100,
-  },
-  value: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(16),
-    flex: 1,
-    marginRight: r(8),
-  },
-  placeholder: {
-    color: LABEL,
-  },
-  error: {
-    ...textTheme.bodySmall,
-    color: colors.failure,
-    fontSize: spMin(12),
-    marginTop: r(4),
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
+  fieldOpen: { borderColor: theme.borderFocus, borderWidth: 1.5 },
+  fieldError: { borderColor: theme.bad, borderWidth: 1.5 },
+  fieldDisabled: { backgroundColor: palette.surfaceSunken },
+  fieldPressed: { backgroundColor: palette.surfaceSunken },
+
+  value: { ...staticType('body'), flex: 1, color: theme.text },
+  placeholder: { color: theme.textFaint },
+
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
+  error: { ...staticType('caption'), flex: 1, color: theme.bad },
+  hint: { ...staticType('caption'), color: theme.textMuted, marginTop: space.xs },
+
+  // In RN 0.88 `absoluteFill` is the frozen style object itself;
+  // `absoluteFillObject` was removed, so spreading this one is correct.
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(19, 33, 26, 0.45)' },
+
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.white,
-    borderTopLeftRadius: r(24),
-    borderTopRightRadius: r(24),
-    paddingTop: r(8),
-    paddingBottom: r(24),
-    // Dart menuMaxHeight: context.height * 0.6
-    maxHeight: screenHeight() * 0.6,
+    backgroundColor: theme.surface,
+    borderTopLeftRadius: radius.md,
+    borderTopRightRadius: radius.md,
+    paddingTop: space.sm,
+    paddingBottom: space.xl,
   },
   handle: {
     alignSelf: 'center',
-    width: r(40),
-    height: r(4),
-    borderRadius: r(2),
-    backgroundColor: colors.secondary200,
-    marginBottom: r(12),
+    width: 40,
+    height: 4,
+    borderRadius: radius.full,
+    backgroundColor: theme.borderStrong,
+    marginBottom: space.md,
+  },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingLeft: space.base,
+    paddingRight: space.sm,
+    marginBottom: space.sm,
   },
   sheetTitle: {
-    ...textTheme.titleLarge,
-    fontFamily: fontWeights.bold,
-    fontWeight: '700',
-    fontSize: spMin(16),
-    paddingHorizontal: r(16),
-    marginBottom: r(8),
+    ...staticType('subheading'),
+    flex: 1,
+    fontFamily: fontWeights.semiBold,
+    color: theme.text,
+  },
+  sheetClose: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
+
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginHorizontal: space.base,
+    marginBottom: space.sm,
+    paddingHorizontal: space.md,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: radius.sm,
+    minHeight: HIT,
   },
   search: {
-    marginHorizontal: r(16),
-    marginBottom: r(8),
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: r(8),
-    paddingHorizontal: r(12),
-    paddingVertical: r(10),
-    fontSize: spMin(15),
+    ...staticType('body'),
+    flex: 1,
     fontFamily: fontWeights.regular,
-    color: colors.black,
+    color: theme.text,
+    paddingVertical: space.sm,
   },
-  list: {
-    flexGrow: 0,
-  },
+
+  list: { flexGrow: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: r(16),
-    paddingVertical: r(14),
+    gap: space.sm,
+    paddingHorizontal: space.base,
+    minHeight: 52,
   },
-  rowSelected: {
-    backgroundColor: colors.secondary100,
-  },
-  rowText: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(15),
-    flex: 1,
-  },
-  rowTextSelected: {
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  check: {
-    color: colors.primary,
-    fontSize: spMin(16),
-    fontFamily: fontWeights.bold,
-  },
+  rowSelected: { backgroundColor: theme.goodSoft },
+  rowPressed: { backgroundColor: palette.surfaceSunken },
+  rowText: { ...staticType('body'), flex: 1, color: theme.text },
+  rowTextSelected: { fontFamily: fontWeights.semiBold, color: palette.forest700 },
+
   empty: {
-    ...textTheme.bodyMedium,
-    color: colors.grey,
+    ...staticType('body'),
+    color: theme.textMuted,
     textAlign: 'center',
-    paddingVertical: r(24),
+    paddingVertical: space.xxl,
   },
 });

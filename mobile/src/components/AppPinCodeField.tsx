@@ -20,12 +20,11 @@ import {
   View,
 } from 'react-native';
 
-import { colors } from '../core/theme/colors';
-import { r, spMin } from '../core/theme/responsive';
-import { fontWeights, textTheme } from '../core/theme/typography';
+import { palette, radius, space, theme } from '../core/theme/tokens';
+import { fontWeights } from '../core/theme/typography';
+import { staticType } from '../core/theme/useResponsive';
 
-/** Dart cell border colour. */
-const CELL_BORDER = '#EBEBEB';
+import { Icon } from './Icon';
 
 export interface AppPinCodeFieldProps {
   value: string;
@@ -123,59 +122,56 @@ export function AppPinCodeField({
       />
 
       {error ? (
-        <Text style={styles.error} numberOfLines={2}>
-          {error}
-        </Text>
+        <View style={styles.errorRow}>
+          <Icon.Warning size={14} color={theme.bad} />
+          <Text style={styles.error} numberOfLines={2}>
+            {error}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: r(8),
-  },
+  container: { alignSelf: 'stretch' },
+  row: { flexDirection: 'row', gap: space.sm },
+  /*
+   * The cells were 48x44 — the Dart size, and under the 48pt minimum on the
+   * one field in the app where a mis-tap costs a resend and a wait for a new
+   * code. They are 56pt tall and share the row evenly now, so six of them
+   * fit a 320pt screen without the last one being clipped.
+   */
   cell: {
-    // Dart: 48 wide x 44 tall
     flex: 1,
-    maxWidth: r(48),
-    height: r(44),
+    height: 56,
     borderWidth: 1,
-    borderColor: CELL_BORDER,
-    borderRadius: r(8),
-    backgroundColor: colors.white,
+    borderColor: theme.border,
+    borderRadius: radius.sm,
+    backgroundColor: theme.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // The cell being typed into is both outlined and tinted: an outline alone
+  // was invisible in sunlight, which is where this code gets entered.
   cellActive: {
-    borderColor: colors.primary,
+    borderColor: theme.borderFocus,
+    borderWidth: 1.5,
+    backgroundColor: palette.forest50,
   },
-  cellError: {
-    borderColor: colors.failure,
-  },
+  cellError: { borderColor: theme.bad, borderWidth: 1.5 },
   digit: {
-    ...textTheme.bodyLarge,
-    fontSize: spMin(18),
+    ...staticType('heading'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-    color: colors.black,
+    color: theme.text,
+    fontVariant: ['tabular-nums'],
   },
-  hiddenInput: {
-    position: 'absolute',
-    opacity: 0,
-    width: '100%',
-    height: r(44),
-    top: 0,
+  hiddenInput: { position: 'absolute', opacity: 0, width: '100%', height: 56, top: 0 },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.sm,
   },
-  error: {
-    ...textTheme.bodySmall,
-    color: colors.failure,
-    fontSize: spMin(12),
-    marginTop: r(8),
-  },
+  error: { ...staticType('caption'), flex: 1, color: theme.bad },
 });

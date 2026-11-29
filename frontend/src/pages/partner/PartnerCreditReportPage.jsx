@@ -124,9 +124,18 @@ export function FarmerProfile({ report, onBack, extraActions, backLabel = 'All f
         <ArrowLeft className="size-4" /> {backLabel}
       </button>
 
+      {/*
+        The farmer's public ID leads the description.
+
+        This page is the one a lender exports and quotes back to Heabron,
+        and it is where the review found "a shortened system hash" standing
+        in for an ID. `FM-OY-000317-1` is the farmer everywhere — app,
+        portal, consent form, export — so it belongs above the cooperative
+        and the location, which are context.
+      */}
       <PageHeader
         title={f.full_name || 'Farmer'}
-        description={[f.cooperatives?.name || 'Independent', [f.lga, f.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+        description={[f.public_id, f.cooperatives?.name || 'Independent', [f.lga, f.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
         actions={<>{extraActions}<Button variant="secondary" className="no-print" onClick={() => window.print()}><Download className="size-4" /> Export PDF</Button></>}
       />
 

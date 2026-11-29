@@ -92,6 +92,13 @@ function parseStats(raw: unknown): CooperativeStats | null {
 // ----------------------------------------------------------- cooperative
 export interface Cooperative {
   id: string;
+  /**
+   * `CP-OY-0007` — the handle the cooperative is known by everywhere.
+   *
+   * Server-assigned, unique, immutable. Null only for a record created on
+   * this device and not yet synced; the UI says "ID pending sync" there.
+   */
+  publicId: string | null;
   name: string;
   registrationNumber: string;
   leaderName: string;
@@ -167,6 +174,7 @@ export function parseCooperative(raw: unknown): Cooperative {
 
   return {
     id: str(c.id),
+    publicId: nullableStr(c.public_id ?? c.publicId),
     name: str(c.name),
     registrationNumber: str(c.registration_number),
     leaderName: str(c.leader_name),

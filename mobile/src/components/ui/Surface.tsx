@@ -29,7 +29,7 @@ import {
 import type { StyleProp, ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
-import { palette, radius, space, theme } from '../../core/theme/tokens';
+import { HIT, palette, radius, space, theme } from '../../core/theme/tokens';
 import { fontWeights } from '../../core/theme/typography';
 import { useResponsive } from '../../core/theme/useResponsive';
 import { Icon } from '../Icon';
@@ -47,6 +47,19 @@ export interface ScreenProps {
   bleed?: boolean;
   /** Which safe-area edges to inset. Bottom is off where a tab bar sits. */
   edges?: readonly Edge[];
+  /**
+   * A title bar above the content.
+   *
+   * `title` alone draws the bar with no back control, which is right for a
+   * tab root. With `onBack` it draws the back control too — and that is the
+   * only thing that draws it, so a screen that cannot be left does not show
+   * an arrow that does nothing, which is what `BaseAppBar` did on every
+   * step of the consent flow.
+   */
+  title?: string;
+  onBack?: () => void;
+  /** Controls on the right of the title bar. */
+  actions?: ReactNode;
   /** Sits above the scrolling area — a header that should not scroll away. */
   header?: ReactNode;
   /** Pinned to the bottom — the screen's primary action. */
@@ -63,13 +76,16 @@ export function Screen({
   refreshing = false,
   bleed = false,
   edges = ['top'],
+  title,
+  onBack,
+  actions,
   header,
   footer,
   background = theme.canvas,
   style,
   testID,
 }: ScreenProps) {
-  const { gutter, contentWidth, isExpanded } = useResponsive();
+  const { gutter, contentWidth, isExpanded, type } = useResponsive();
 
   // On a wide window the content column is centred rather than stretched.
   // On a phone `contentWidth` is just the window minus the gutters, so this
@@ -86,6 +102,25 @@ export function Screen({
 
   return (
     <SafeAreaView edges={edges} style={[styles.flex, { backgroundColor: background }, style]} testID={testID}>
+      {title || onBack || actions ? (
+        <View style={[styles.topBar, column, { paddingHorizontal: gutter }]}>
+          {onBack ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={onBack}
+              hitSlop={12}
+              style={({ pressed }) => [styles.backHit, pressed && styles.dim]}
+            >
+              <Icon.Back size={24} color={theme.text} />
+            </Pressable>
+          ) : null}
+          <Text style={[type('subheading'), styles.topTitle]} numberOfLines={1}>
+            {title ?? ''}
+          </Text>
+          {actions}
+        </View>
+      ) : null}
       {header}
       {scroll ? (
         <ScrollView
@@ -328,6 +363,24 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.6 },
 
   scrollBody: { paddingBottom: space.xxxl, flexGrow: 1 },
+
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 56,
+  },
+  // 48pt of target around a 24pt arrow, pulled left by the gutter so the
+  // glyph itself still lines up with the content below it.
+  backHit: {
+    width: HIT,
+    height: HIT,
+    marginLeft: -space.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topTitle: { flex: 1, color: theme.text, fontFamily: fontWeights.semiBold },
+
   footer: {
     paddingTop: space.md,
     paddingBottom: space.base,

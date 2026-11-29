@@ -1,14 +1,42 @@
 /**
- * Text input — ported from lib/src/shared/app_textfield.dart
+ * Text input — the original port of lib/src/shared/app_textfield.dart.
  *
- * Keeps the Dart widget's structure: optional title label above the field,
- * filled rounded box, grey border that turns primary on focus, red error text
- * below (max 2 lines), optional prefix/suffix, and a built-in password
- * visibility toggle.
+ * WHY THIS FILE STILL EXISTS
  *
- * The emoji-blocking input filter is carried over verbatim.
+ * `components/ui/Field.tsx` is the field new code uses. This one is the Dart
+ * port, and it is still the field on about thirty screens — every form in
+ * the app: register an agent, register a farmer, a farm, a yield, a
+ * delivery, a repayment, a cooperative. Replacing it screen by screen is a
+ * long change with no way to see the result until the end of it.
+ *
+ * So its props are untouched and its appearance is rebuilt on the design
+ * tokens instead. Every one of those forms is corrected in one change, and
+ * screens can move to `TextField` one at a time afterwards without this
+ * looking different from that while they do.
+ *
+ * WHAT WAS ACTUALLY WRONG
+ *
+ *   The error border was `colors.primary` — the same green as focus. A
+ *   rejected field looked exactly like the field the agent was typing in.
+ *   The error is the one state that must not share a colour with another;
+ *   it is `theme.bad` now, and the border thickens.
+ *
+ *   The resting border and the placeholder were both `colors.grey`
+ *   (#9CA3AF): 2.5:1 on white. The border now reads as a border and the
+ *   placeholder as text that is not an answer, and both pass AA.
+ *
+ *   The label was 14pt regular in the body colour, so it was the same
+ *   weight as the value inside the field. On a form of thirty fields the
+ *   question has to be distinguishable from the answer at a glance.
+ *
+ *   There was nowhere to put the rule. "11 digits" belongs under the BVN
+ *   label BEFORE the agent types, not in red after they get it wrong, so
+ *   `hint` is added — optional, so no existing call site changes.
+ *
+ * The emoji-blocking input filter is carried over verbatim from Dart: these
+ * values go to a bank.
  */
-import type { ReactNode} from 'react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type {
   KeyboardTypeOptions,
@@ -16,19 +44,13 @@ import type {
   StyleProp,
   TextInputFocusEvent,
   TextStyle,
-  ViewStyle} from 'react-native';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+  ViewStyle,
 } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { colors } from '../core/theme/colors';
-import { r, spMin } from '../core/theme/responsive';
-import { theme } from '../core/theme/tokens';
-import { fontWeights, textTheme } from '../core/theme/typography';
+import { palette, radius, space, theme } from '../core/theme/tokens';
+import { fontWeights } from '../core/theme/typography';
+import { staticType } from '../core/theme/useResponsive';
 
 import { Icon } from './Icon';
 
@@ -41,15 +63,24 @@ const EMOJI_REGEX =
 
 export const stripEmoji = (value: string): string => value.replace(EMOJI_REGEX, '');
 
+/** Matches `FIELD_HEIGHT` in components/ui/Field.tsx — the two sit on one form. */
+const FIELD_HEIGHT = 52;
+
 export interface AppTextFieldProps {
   /** Label rendered above the field (`title` in Dart). */
   title?: string;
   /** Placeholder (`hintText`). */
   hintText?: string;
+  /**
+   * The rule for this field, shown under the label before anything is
+   * typed — "11 digits", "as written on the ID". Replaced by `error` when
+   * there is one, because two lines of guidance under one field is noise.
+   */
+  hint?: string;
   value?: string;
   onChangeText?: (text: string) => void;
   onBlur?: (e: TextInputFocusEvent) => void;
-  /** Validation message; renders in red below the field. */
+  /** Validation message; renders below the field and reddens the border. */
   error?: string;
   enabled?: boolean;
   readOnly?: boolean;
@@ -65,12 +96,12 @@ export interface AppTextFieldProps {
   suffix?: ReactNode;
   /** When set, the field becomes read-only and the press opens a picker. */
   onPress?: () => void;
-  /** Dart default: true, fill `AppColors.white`. */
+  /** Dart default: true, fill white. */
   filled?: boolean;
   filledColor?: string;
   textColor?: string;
   counterText?: string;
-  /** Shows a red asterisk beside the title. */
+  /** Marks the field as required beside the title. */
   hasRequired?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoComplete?: 'off' | 'email' | 'password' | 'tel' | 'name';
@@ -82,6 +113,7 @@ export interface AppTextFieldProps {
 export function AppTextField({
   title,
   hintText,
+  hint,
   value,
   onChangeText,
   onBlur,
@@ -116,13 +148,21 @@ export function AppTextField({
   const isReadOnly = readOnly || onPress != null;
   const multiline = (maxLines ?? 1) > 1 || minLines > 1;
 
+  /*
+   * Precedence: error, then focus, then rest.
+   *
+   * Error outranks focus deliberately. The agent fixing a rejected field is
+   * focused on it, and if focus won the field would stop looking wrong the
+   * moment they tapped it — which is the moment they most need to see which
+   * field is the problem.
+   */
   const borderColor = !enabled
-    ? colors.white
+    ? theme.border
     : error
-      ? colors.primary // Dart set errorBorder = focusedBorder (primary)
+      ? theme.bad
       : focused
-        ? colors.primary
-        : colors.grey;
+        ? theme.borderFocus
+        : theme.border;
 
   const field = (
     <View
@@ -130,8 +170,14 @@ export function AppTextField({
         styles.inputWrap,
         {
           borderColor,
-          backgroundColor: filled ? (filledColor ?? colors.white) : 'transparent',
+          borderWidth: error || focused ? 1.5 : 1,
+          backgroundColor: !enabled
+            ? palette.surfaceSunken
+            : filled
+              ? (filledColor ?? theme.surface)
+              : 'transparent',
         },
+        multiline && styles.inputWrapMultiline,
       ]}
     >
       {prefix ? <View style={styles.prefix}>{prefix}</View> : null}
@@ -140,7 +186,7 @@ export function AppTextField({
         testID={testID}
         style={[
           styles.input,
-          { color: textColor ?? colors.black },
+          { color: textColor ?? (enabled ? theme.text : theme.textMuted) },
           multiline ? styles.inputMultiline : null,
           inputStyle,
         ]}
@@ -152,7 +198,7 @@ export function AppTextField({
           onBlur?.(e);
         }}
         placeholder={hintText}
-        placeholderTextColor={colors.grey}
+        placeholderTextColor={theme.textFaint}
         editable={enabled && !isReadOnly}
         secureTextEntry={isPassword && obscured}
         keyboardType={keyboardType}
@@ -165,9 +211,13 @@ export function AppTextField({
         autoCorrect={false}
         // Dart: enableSuggestions: false
         spellCheck={false}
-        cursorColor={textColor ?? colors.primary}
-        selectionColor={colors.primary}
+        cursorColor={theme.actionPrimary}
+        selectionColor={palette.forest200}
         pointerEvents={onPress ? 'none' : 'auto'}
+        accessibilityLabel={title}
+        // So a screen reader reaching a rejected field says what is wrong
+        // rather than only that the field is invalid.
+        accessibilityHint={error ?? hint}
       />
 
       {suffix ? (
@@ -177,11 +227,16 @@ export function AppTextField({
           accessibilityRole="button"
           accessibilityLabel={obscured ? 'Show password' : 'Hide password'}
           onPress={() => setObscured((v) => !v)}
-          hitSlop={8}
+          hitSlop={12}
           style={styles.suffix}
         >
           <EyeIcon off={obscured} />
         </Pressable>
+      ) : onPress ? (
+        // A field that opens a picker looked identical to one you type in.
+        <View style={styles.suffix}>
+          <Icon.Expand size={20} color={theme.textMuted} />
+        </View>
       ) : null}
     </View>
   );
@@ -191,20 +246,37 @@ export function AppTextField({
       {title ? (
         <View style={styles.titleRow}>
           <Text style={styles.title}>{title}</Text>
-          {hasRequired ? <Text style={styles.required}> *</Text> : null}
+          {/*
+            "Required" in words, not a red asterisk. The asterisk is a
+            convention a farmer-facing agent has no reason to know, and it
+            was `colors.failure` red, which made every required field look
+            like it had already failed validation.
+          */}
+          {hasRequired ? <Text style={styles.required}>Required</Text> : null}
         </View>
       ) : null}
 
       {onPress ? (
-        <Pressable onPress={enabled ? onPress : undefined}>{field}</Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          onPress={enabled ? onPress : undefined}
+        >
+          {field}
+        </Pressable>
       ) : (
         field
       )}
 
       {error ? (
-        <Text style={styles.error} numberOfLines={2}>
-          {error}
-        </Text>
+        <View style={styles.errorRow}>
+          <Icon.Warning size={14} color={theme.bad} />
+          <Text style={styles.error} numberOfLines={2}>
+            {error}
+          </Text>
+        </View>
+      ) : hint ? (
+        <Text style={styles.hint}>{hint}</Text>
       ) : counterText ? (
         <Text style={styles.counter}>{counterText}</Text>
       ) : null}
@@ -226,67 +298,58 @@ function EyeIcon({ off }: { off: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'stretch',
-  },
+  container: { alignSelf: 'stretch' },
+
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    // Dart: 8.verticalSpace between title and field
-    marginBottom: r(8),
+    alignItems: 'baseline',
+    gap: space.sm,
+    marginBottom: space.sm,
   },
   title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(14),
-    fontFamily: fontWeights.regular,
-    fontWeight: '400',
+    ...staticType('label'),
+    fontFamily: fontWeights.medium,
+    color: theme.text,
   },
   required: {
-    color: colors.failure,
-    fontFamily: fontWeights.bold,
-    fontWeight: '700',
+    ...staticType('caption'),
+    fontFamily: fontWeights.regular,
+    color: theme.textMuted,
   },
+
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: r(8),
-    minHeight: r(52),
+    borderRadius: radius.sm,
+    minHeight: FIELD_HEIGHT,
   },
+  inputWrapMultiline: { alignItems: 'flex-start', minHeight: 96 },
   input: {
+    ...staticType('body'),
     flex: 1,
-    fontSize: spMin(16),
     fontFamily: fontWeights.regular,
-    fontWeight: '400',
-    // Dart: contentPadding EdgeInsets.symmetric(vertical: 16, horizontal: 10)
-    paddingVertical: r(16),
-    paddingHorizontal: r(10),
+    paddingHorizontal: space.md,
+    // Height comes from `minHeight` so the box is the same on both
+    // platforms; vertical padding only matters once the text wraps.
+    paddingVertical: space.md,
   },
-  inputMultiline: {
-    textAlignVertical: 'top',
+  inputMultiline: { textAlignVertical: 'top' },
+
+  prefix: { paddingLeft: space.md },
+  suffix: { paddingHorizontal: space.md, alignSelf: 'center' },
+
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: space.xs,
   },
-  prefix: {
-    // Dart: Padding(left: 11, right: 11)
-    paddingLeft: r(11),
-    paddingRight: r(11),
-  },
-  suffix: {
-    paddingHorizontal: r(12),
-  },
-  eye: {
-    fontSize: spMin(16),
-  },
-  error: {
-    ...textTheme.bodySmall,
-    color: colors.failure,
-    fontSize: spMin(12),
-    marginTop: r(4),
-  },
+  error: { ...staticType('caption'), flex: 1, color: theme.bad },
+  hint: { ...staticType('caption'), color: theme.textMuted, marginTop: space.xs },
   counter: {
-    ...textTheme.bodySmall,
-    color: colors.grey,
-    fontSize: spMin(12),
-    marginTop: r(4),
+    ...staticType('caption'),
+    color: theme.textMuted,
+    marginTop: space.xs,
     textAlign: 'right',
   },
 });

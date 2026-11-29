@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, TierPill, EmptyState } from '@/components/ui/Card';
+import { Card, TierPill, EmptyState, Code } from '@/components/ui/Card';
 import { FilterBar, SearchField } from '@/components/ui/FilterBar';
 import { Input } from '@/components/ui/Input';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
@@ -31,6 +31,7 @@ export default function CooperativesPage() {
       render: (r) => (
         <div>
           <p className="font-medium text-ink">{r.name}</p>
+          <p className="truncate"><Code value={r.public_id} className="text-xs" /></p>
           <p className="text-xs text-smoke flex items-center gap-1.5">
             <MapPin className="size-3" /> {[r.lga, r.state].filter(Boolean).join(', ')}
           </p>

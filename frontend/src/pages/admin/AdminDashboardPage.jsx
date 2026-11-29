@@ -69,6 +69,47 @@ const QUEUES = [
 
 const GRADE_FILL = { A: 'bg-forest-600', B: 'bg-forest-400', C: 'bg-amber-400', D: 'bg-rust-400' };
 
+/**
+ * The four figures Heabron asked for, in the order they are read.
+ *
+ * The band label comes from the API's own `band`, so the heading always
+ * describes the query that produced the number underneath it.
+ */
+const DEMOGRAPHIC_CELLS = [
+  {
+    key: 'youth-female',
+    band: 'youth',
+    gender: 'female',
+    label: (b) => `Youth women (${b?.youthMinAge ?? 18}-${b?.youthMaxAge ?? 35})`,
+  },
+  {
+    key: 'youth-male',
+    band: 'youth',
+    gender: 'male',
+    label: (b) => `Youth men (${b?.youthMinAge ?? 18}-${b?.youthMaxAge ?? 35})`,
+  },
+  {
+    key: 'adult-female',
+    band: 'adult',
+    gender: 'female',
+    label: (b) => `Adult women (${(b?.youthMaxAge ?? 35) + 1}+)`,
+  },
+  {
+    key: 'adult-male',
+    band: 'adult',
+    gender: 'male',
+    label: (b) => `Adult men (${(b?.youthMaxAge ?? 35) + 1}+)`,
+  },
+];
+
+/** A share of the whole, guarded against the zero-farmer case. */
+function pct(value, total) {
+  if (!total) return '—';
+  const share = (value / total) * 100;
+  // Below 0.5% rounds to 0%, which reads as "none" when it is not none.
+  return share > 0 && share < 0.5 ? '<1%' : `${Math.round(share)}%`;
+}
+
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const { data, isLoading, isError, error } = useQuery({
@@ -90,6 +131,7 @@ export default function AdminDashboardPage() {
     .filter((d) => d.count > 0);
   const financingMax = Math.max(1, ...financing.map((d) => d.count));
 
+  const demographics = data?.demographics || null;
   const waiting = QUEUES.map((q) => ({ ...q, count: Number(data?.actionRequired?.[q.key]) || 0 })).filter(
     (q) => q.count > 0
   );
@@ -259,7 +301,75 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
 
-      {/* 5. What has been happening. */}
+      {/*
+        5. Who the farmers are.
+
+        Youth / adult x male / female, which is the split Heabron reports
+        against and the one the youth-financing schemes ask for.
+
+        Two things this card does deliberately. The band is labelled from
+        what the API says it counted, not from "18-35" typed here, so the
+        label cannot drift from the query. And farmers with no date of birth
+        or no recorded gender are stated under the figures rather than
+        dropped — if they were dropped, the four numbers would not add up to
+        the farmer count at the top of this same page, and the first person
+        to check would stop trusting the whole dashboard.
+      */}
+      {demographics ? (
+        <Card className="mt-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Farmers by age and gender</h2>
+            <span className="text-meta text-slate-500">
+              {formatNumber(demographics.total || 0)} registered
+            </span>
+          </div>
+
+          {demographics.total === 0 ? (
+            <p className="py-10 text-center text-base text-slate-500">
+              No farmers registered yet.
+            </p>
+          ) : (
+            <>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {DEMOGRAPHIC_CELLS.map((cell) => (
+                  <div key={cell.key} className="rounded-lg border border-slate-200 p-4">
+                    <p className="text-meta text-slate-600">{cell.label(demographics.band)}</p>
+                    <p className="mt-1 text-display font-semibold tabular text-ink">
+                      {formatNumber(demographics[cell.band]?.[cell.gender] ?? 0)}
+                    </p>
+                    <p className="mt-0.5 text-meta text-slate-500">
+                      {pct(demographics[cell.band]?.[cell.gender] ?? 0, demographics.total)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {(demographics.minor?.total > 0 ||
+                demographics.missingData?.age > 0 ||
+                demographics.missingData?.gender > 0) && (
+                <p className="mt-4 border-t border-slate-100 pt-3 text-meta text-slate-500">
+                  {[
+                    demographics.minor?.total > 0
+                      ? `${formatNumber(demographics.minor.total)} recorded as under ${demographics.band?.youthMinAge ?? 18}`
+                      : null,
+                    demographics.missingData?.age > 0
+                      ? `${formatNumber(demographics.missingData.age)} with no usable date of birth`
+                      : null,
+                    demographics.missingData?.gender > 0
+                      ? `${formatNumber(demographics.missingData.gender)} with no gender recorded`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {' — not counted in the four figures above.'}
+                </p>
+              )}
+            </>
+          )}
+        </Card>
+      ) : null}
+
+      {/* 6. What has been happening. */}
       <Card className="mt-5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lead font-semibold text-ink">Latest activity</h2>

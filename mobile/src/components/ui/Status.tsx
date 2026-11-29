@@ -279,7 +279,78 @@ export function Metric({
   );
 }
 
+/**
+ * A record's public ID — `CP-OY-0007`, `FM-OY-000317-4`.
+ *
+ * WHY THIS IS A COMPONENT AND NOT A `<Text>`
+ *
+ * Three things have to be right every time it appears, and they were not
+ * going to be if each of the nine screens that show an ID formatted its own.
+ *
+ * It is set in tabular figures at a fixed character width, because the one
+ * thing anybody does with this string is compare it to another one — on a
+ * screen, on a printed consent form, or read down a phone line. Proportional
+ * digits make two IDs that differ in one place look the same length.
+ *
+ * It is selectable, so an agent can copy it into a message rather than
+ * transcribe it.
+ *
+ * And when it is missing, it says why. A record created offline has no ID
+ * until it syncs — the server allocates it — so a blank here would read as
+ * "this farmer has no ID", which is a data problem, rather than "not yet",
+ * which is a queue. The pending state carries the offline icon, the same
+ * one the sync badge uses, so the two are recognisably the same condition.
+ */
+export function RecordId({
+  id,
+  size = 'normal',
+  prefix,
+}: {
+  id?: string | null;
+  /** `small` for a list row, `normal` for a detail header. */
+  size?: 'small' | 'normal';
+  /** A word before the ID, e.g. "Cooperative". Omitted in lists. */
+  prefix?: string;
+}) {
+  const { type } = useResponsive();
+  const step = size === 'small' ? 'caption' : 'label';
+
+  if (!id) {
+    return (
+      <View style={styles.idRow}>
+        <Icon.Offline size={size === 'small' ? 12 : 14} color={theme.wait} />
+        <Text style={[type(step), styles.idPending]}>ID pending sync</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.idRow}>
+      <Text
+        selectable
+        style={[type(step), styles.idText]}
+        numberOfLines={1}
+        accessibilityLabel={`${prefix ? `${prefix} ` : ''}I D ${id.split('').join(' ')}`}
+      >
+        {prefix ? `${prefix} ` : ''}
+        {id}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  idRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  idText: {
+    color: theme.textMuted,
+    fontFamily: fontWeights.medium,
+    // The IDs are compared character by character far more often than they
+    // are read as words.
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.2,
+  },
+  idPending: { color: theme.wait, fontFamily: fontWeights.medium },
+
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

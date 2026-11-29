@@ -1,14 +1,38 @@
 /**
  * App bar + back buttons — ported from lib/src/shared/base_appbar.dart and the
  * `AppBackButton` / `AuthBackButton` widgets in app_button.dart.
+ *
+ * `Screen`'s own `title` / `onBack` props are what new code uses. This bar is
+ * still on the screens that have not moved, so it is rebuilt on the tokens to
+ * match rather than left as the Dart port.
+ *
+ * WHAT WAS WRONG
+ *
+ *   The back arrow was drawn with two Views — a 2pt-bordered square rotated
+ *   45° with a 2pt bar across it — "so no icon font is needed". The app has
+ *   had an icon set since the redesign, and the hand-drawn version has
+ *   problems the real glyph does not: the strokes are 2pt regardless of the
+ *   size asked for, so at 12pt it is a blob and at 20pt it is thin; the
+ *   rotated square's corners overshoot its own box; and the colour is
+ *   applied to three separate views that can disagree.
+ *
+ *   The target was 30×30 with `hitSlop={8}` — 46pt, under the 48 minimum,
+ *   and `backPlain` was 30pt wide with no height at all, so the touchable
+ *   area was however tall the arrow happened to be.
+ *
+ *   The title was 20pt semi-bold `headlineMedium`, the same size as the
+ *   screen headings underneath it, so every screen said its name twice at
+ *   the same weight.
  */
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../core/theme/colors';
-import { r, spMin } from '../core/theme/responsive';
-import { fontWeights, textTheme } from '../core/theme/typography';
+import { HIT, palette, radius, space, theme } from '../core/theme/tokens';
+import { fontWeights } from '../core/theme/typography';
+import { staticType } from '../core/theme/useResponsive';
+
+import { Icon } from './Icon';
 
 export interface BaseAppBarProps {
   title?: string;
@@ -30,9 +54,7 @@ export function BaseAppBar({
 }: BaseAppBarProps) {
   return (
     <View style={styles.bar}>
-      <View style={styles.leading}>
-        {leading ?? (hideBack ? null : <AppBackButton />)}
-      </View>
+      <View style={styles.leading}>{leading ?? (hideBack ? null : <AppBackButton />)}</View>
 
       <View style={[styles.titleWrap, centerTitle && styles.titleCentered]}>
         {titleWidget ??
@@ -50,7 +72,7 @@ export function BaseAppBar({
 
 /**
  * `AppBackButton` — plain arrow, pops if possible.
- * `hasBackground` renders it on a grey circle.
+ * `hasBackground` renders it on a sunken circle.
  */
 export function AppBackButton({
   onPress,
@@ -70,16 +92,20 @@ export function AppBackButton({
       accessibilityLabel="Go back"
       onPress={handle}
       hitSlop={8}
-      style={hasBackground ? styles.backCircle : styles.backPlain}
+      style={({ pressed }) => [
+        styles.backTarget,
+        hasBackground && styles.backCircle,
+        pressed && styles.pressed,
+      ]}
     >
-      <BackArrow color={color ?? colors.black} size={hasBackground ? 12 : 18} />
+      <Icon.Back size={24} color={color ?? theme.text} />
     </Pressable>
   );
 }
 
 /**
- * `AuthBackButton` — circular translucent button used on the auth screens.
- * Dart: `Color.fromRGBO(249, 250, 251, 0.65)`, `EdgeInsets.all(6.5)`.
+ * `AuthBackButton` — circular translucent button used on the auth screens,
+ * where it sits over the brand-green header rather than on white.
  */
 export function AuthBackButton({ onPress }: { onPress?: () => void }) {
   const router = useRouter();
@@ -89,39 +115,10 @@ export function AuthBackButton({ onPress }: { onPress?: () => void }) {
       accessibilityLabel="Go back"
       onPress={onPress ?? (() => router.back())}
       hitSlop={8}
-      style={styles.authBack}
+      style={({ pressed }) => [styles.backTarget, styles.authBack, pressed && styles.pressed]}
     >
-      <BackArrow color={colors.black} size={20} />
+      <Icon.Back size={22} color={theme.text} />
     </Pressable>
-  );
-}
-
-/** Material `Icons.arrow_back` drawn with views so no icon font is needed. */
-function BackArrow({ color, size }: { color: string; size: number }) {
-  const s = r(size);
-  return (
-    <View style={{ width: s, height: s, justifyContent: 'center' }}>
-      <View
-        style={{
-          width: s * 0.55,
-          height: s * 0.55,
-          borderLeftWidth: 2,
-          borderBottomWidth: 2,
-          borderColor: color,
-          transform: [{ rotate: '45deg' }],
-          marginLeft: s * 0.1,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: s * 0.1,
-          right: 0,
-          height: 2,
-          backgroundColor: color,
-        }}
-      />
-    </View>
   );
 }
 
@@ -129,53 +126,38 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: r(56),
-    paddingHorizontal: r(16),
-    backgroundColor: colors.white,
+    minHeight: 56,
+    paddingHorizontal: space.base,
+    backgroundColor: theme.surface,
   },
-  leading: {
-    minWidth: r(32),
-  },
-  titleWrap: {
-    flex: 1,
-    paddingHorizontal: r(8),
-  },
-  titleCentered: {
-    alignItems: 'center',
-  },
+  leading: { minWidth: 32 },
+  titleWrap: { flex: 1, paddingHorizontal: space.sm },
+  titleCentered: { alignItems: 'center' },
   title: {
-    // Dart appBarTheme: headlineMedium @ 20sp w600
-    ...textTheme.headlineMedium,
-    fontSize: spMin(20),
+    ...staticType('subheading'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    color: theme.text,
   },
-  actions: {
-    flexDirection: 'row',
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+
+  // A full 48pt target, pulled left by the bar's own padding so the glyph
+  // still lines up with the content below it.
+  backTarget: {
+    width: HIT,
+    height: HIT,
+    marginLeft: -space.md,
     alignItems: 'center',
-    gap: r(4),
-  },
-  backPlain: {
-    width: r(30),
-    alignItems: 'flex-start',
     justifyContent: 'center',
   },
   backCircle: {
-    width: r(30),
-    height: r(30),
-    borderRadius: r(100),
-    // Dart: Colors.grey.shade200
-    backgroundColor: '#EEEEEE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: r(4),
+    borderRadius: radius.full,
+    backgroundColor: palette.surfaceSunken,
+    marginLeft: 0,
   },
   authBack: {
-    width: r(33),
-    height: r(33),
-    borderRadius: r(100),
-    backgroundColor: 'rgba(249, 250, 251, 0.65)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    marginLeft: 0,
   },
+  pressed: { opacity: 0.7 },
 });

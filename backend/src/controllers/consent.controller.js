@@ -372,6 +372,47 @@ async function getConsentForEntity(req, res) {
 }
 
 /** GET /admin/consent — review queue, pending verification first. */
+/**
+ * Attach the readable ID of the thing each consent is about.
+ *
+ * The consent row stores `entity_id`, a UUID, and the register showed it as
+ * one — which is exactly the "shortened system hash" problem the ID review
+ * described, on the one document a farmer signs.
+ *
+ * This resolves rather than denormalises. A farmer consent is captured
+ * BEFORE the farmer record exists — that is the point of the gate — so a
+ * `public_id` column copied in at write time would be null for every farmer
+ * consent and correct for none. Two batched lookups, no N+1.
+ */
+async function withEntityPublicIds(sb, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) return list;
+
+  const idsByType = { farmer: new Set(), cooperative: new Set() };
+  for (const r of list) {
+    if (r?.entity_id && idsByType[r.entity_type]) idsByType[r.entity_type].add(r.entity_id);
+  }
+
+  const lookup = new Map();
+  for (const [type, table] of [['farmer', 'farmers'], ['cooperative', 'cooperatives']]) {
+    const ids = [...idsByType[type]];
+    if (ids.length === 0) continue;
+    const { data, error } = await sb.from(table).select('id, public_id').in('id', ids);
+    // A missing lookup must not fail the register: the consent itself is
+    // the record of legal significance, and the ID is a convenience on it.
+    if (error) {
+      logger.warn({ err: error.message, table }, 'consent entity public_id lookup failed');
+      continue;
+    }
+    for (const row of data || []) lookup.set(`${type}:${row.id}`, row.public_id || null);
+  }
+
+  return list.map((r) => ({
+    ...r,
+    entity_public_id: r?.entity_id ? (lookup.get(`${r.entity_type}:${r.entity_id}`) ?? null) : null,
+  }));
+}
+
 async function listConsent(req, res) {
   const sb = supabaseAdmin();
   const { page, pageSize, from, to } = parsePagination(req.query);
@@ -383,7 +424,8 @@ async function listConsent(req, res) {
 
   const { data, count, error } = await q.order('created_at', { ascending: false }).range(from, to);
   if (error) throw error;
-  return paginated(res, data || [], { page, pageSize, total: count || 0 });
+  const rows = await withEntityPublicIds(sb, data || []);
+  return paginated(res, rows, { page, pageSize, total: count || 0 });
 }
 
 /**
@@ -419,7 +461,8 @@ async function getConsent(req, res) {
     }
   }
 
-  return ok(res, { ...consent, evidence });
+  const [withId] = await withEntityPublicIds(sb, [consent]);
+  return ok(res, { ...withId, evidence });
 }
 
 /**

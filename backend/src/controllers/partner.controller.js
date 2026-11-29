@@ -6,7 +6,7 @@ const { ok, paginated, forbidden, notFound } = require('../utils/response');
 const { parsePagination } = require('../utils/pagination');
 const { shapeFarmersForPartner } = require('../utils/shapeFarmer');
 const logger = require('../utils/logger');
-const { containsPattern } = require('../utils/search');
+const { nameOrPublicId } = require('../utils/search');
 const { chunk } = require('../utils/profiles');
 
 function riskLevel(score) {
@@ -49,7 +49,7 @@ async function search(req, res) {
       .from('cooperatives')
       .select(`id, name, state, lga, total_members, cooperative_credit_scores(average_score, cooperative_tier)`)
       .in('id', [...coopIds])
-      .ilike('name', containsPattern(q))
+      .or(nameOrPublicId(q, 'name'))
       .limit(20);
     if (coopErr) throw coopErr;
     out.cooperatives = (coops || []).map((c) => {
@@ -85,7 +85,7 @@ async function search(req, res) {
         .from('farmers')
         .select(columns)
         .in('cooperative_id', [...coopIds])
-        .ilike('full_name', containsPattern(q))
+        .or(nameOrPublicId(q, 'full_name'))
         .limit(20);
       if (memberErr) throw memberErr;
       for (const f of members || []) byId.set(f.id, f);
@@ -96,7 +96,7 @@ async function search(req, res) {
         .from('farmers')
         .select(columns)
         .in('id', [...farmerIds].slice(0, 200))
-        .ilike('full_name', containsPattern(q))
+        .or(nameOrPublicId(q, 'full_name'))
         .limit(20);
       if (namedErr) throw namedErr;
       for (const f of named || []) byId.set(f.id, f);
@@ -328,7 +328,7 @@ async function browseCooperatives(req, res) {
   );
   q = q.in('id', [...scope.cooperativeIds]);
   if (agentId) q = q.eq('created_by_agent_id', agentId);
-  if (term) q = q.ilike('name', containsPattern(term));
+  if (term) q = q.or(nameOrPublicId(term, 'name'));
   if (state) q = q.eq('state', state);
   if (lga) q = q.eq('lga', lga);
   if (crop) q = q.contains('crops_supported', [crop]);
@@ -369,7 +369,7 @@ async function browseFarmers(req, res) {
   q = q.in('id', [...scope.farmerIds]);
   if (agentId) q = q.eq('created_by_agent_id', agentId);
   if (cooperativeId) q = q.eq('cooperative_id', cooperativeId);
-  if (term) q = q.ilike('full_name', containsPattern(term));
+  if (term) q = q.or(nameOrPublicId(term, 'full_name'));
   if (state) q = q.eq('state', state);
   if (lga) q = q.eq('lga', lga);
   if (tier) q = q.eq('credit_tier', tier);

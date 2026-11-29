@@ -29,11 +29,11 @@ import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
-import { AppTextField } from '../../../components/AppTextField';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
-import { SearchIcon } from '../../auth/components/FieldIcons';
+import { Icon } from '../../../components/Icon';
+import { TextField } from '../../../components/ui/Field';
+import { space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 import { ActivityCardFor } from '../components/ActivityCard';
 import { ActivityTabs } from '../components/ActivityTabs';
 import { EmptyState } from '../components/EmptyState';
@@ -151,21 +151,23 @@ export function ActivitiesScreen() {
   };
 
   return (
-    <AppSkeleton isBusy={isInitialLoad} backgroundColor={colors.background}>
-      <View style={{ height: h(20) }} />
+    <AppSkeleton isBusy={isInitialLoad} backgroundColor={theme.canvas}>
+      <Text style={styles.heading}>Activity</Text>
+      <Text style={styles.subheading}>
+        Everything you have filed, newest first.
+      </Text>
 
-      <Text style={styles.heading}>Activities</Text>
-
-      <View style={{ height: h(20) }} />
-
-      <AppTextField
-        hintText="Search activities..."
-        prefix={<SearchIcon />}
-        value={searchInput}
-        onChangeText={setSearchInput}
-        autoCapitalize="none"
-        testID="activities-search"
-      />
+      <View style={styles.search}>
+        <TextField
+          placeholder="Search activity"
+          icon={Icon.Search}
+          value={searchInput}
+          onChangeText={setSearchInput}
+          autoCapitalize="none"
+          returnKeyType="search"
+          testID="activities-search"
+        />
+      </View>
 
       <ActivityTabs tabs={TABS} value={tab} onChange={setTab} />
 
@@ -182,8 +184,8 @@ export function ActivitiesScreen() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={refresh}
-              colors={[colors.primary]}
-              tintColor={colors.primary}
+              colors={[theme.actionPrimary]}
+              tintColor={theme.actionPrimary}
             />
           }
           ListEmptyComponent={
@@ -196,7 +198,7 @@ export function ActivitiesScreen() {
           ListFooterComponent={
             hasMore ? (
               <View style={styles.footer}>
-                <AppLoading color={colors.primary} />
+                <AppLoading color={theme.actionPrimary} />
               </View>
             ) : null
           }
@@ -208,24 +210,22 @@ export function ActivitiesScreen() {
 
 const styles = StyleSheet.create({
   heading: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(24),
+    ...staticType('title'),
     fontFamily: fontWeights.bold,
-    fontWeight: '700',
+    color: theme.text,
+    marginTop: space.md,
   },
-  listWrap: {
-    flex: 1,
+  subheading: {
+    ...staticType('caption'),
+    color: theme.textMuted,
+    marginTop: space.xxs,
   },
-  listContent: {
-    // Dart: `EdgeInsets.symmetric(vertical: 16).r`
-    paddingVertical: r(16),
-  },
+  search: { marginTop: space.base },
+  listWrap: { flex: 1 },
+  listContent: { paddingBottom: space.xxl },
   emptyWrap: {
     // FlashList gives the empty component no height of its own.
-    height: h(320),
+    minHeight: 320,
   },
-  footer: {
-    paddingVertical: r(16),
-    alignItems: 'center',
-  },
+  footer: { paddingVertical: space.base, alignItems: 'center' },
 });

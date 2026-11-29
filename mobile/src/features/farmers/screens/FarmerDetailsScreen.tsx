@@ -31,7 +31,7 @@ import { AppLoading } from '../../../components/AppLoading';
 import { AppSkeleton } from '../../../components/AppSkeleton';
 import { ConfirmSheet } from '../../../components/ConfirmSheet';
 import { Icon } from '../../../components/Icon';
-import { GradeMark } from '../../../components/ui/Status';
+import { GradeMark, RecordId } from '../../../components/ui/Status';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { theme } from '../../../core/theme/tokens';
@@ -180,7 +180,11 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
             <Text style={styles.name}>
               {farmer.fullName ? titleCase(farmer.fullName) : 'Unknown Farmer'}
             </Text>
-            <View style={{ height: h(6) }} />
+            {/* The ID the farmer is known by, under the name, on the screen
+                an agent is looking at when somebody asks them for it. */}
+            <View style={styles.idLine}>
+              <RecordId id={farmer.publicId} />
+            </View>
             <Text style={styles.address} numberOfLines={2}>
               {titleCase(fullAddress)}
             </Text>
@@ -547,6 +551,7 @@ export function FarmerDetailsScreen(props: FarmerDetailsScreenProps = {}) {
 }
 
 const styles = StyleSheet.create({
+  idLine: { marginTop: 4, marginBottom: 6 },
   moreGlyph: {
     fontSize: spMin(22),
     paddingHorizontal: r(6),

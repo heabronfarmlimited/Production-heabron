@@ -868,6 +868,313 @@ function acresOf(farmer) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/**
+ * Grades A to D as a number, so they can be averaged.
+ *
+ * A processor's "average quality score" has to come from somewhere, and
+ * what Heabron actually records is a letter: `quality_grade` on a delivery,
+ * `grade` on an intake. Four points for an A down to one for a D, averaged,
+ * and reported BOTH as the number and as the letter it rounds to — because
+ * "3.4" means nothing on its own and "B" alone hides which way it is
+ * drifting.
+ *
+ * Anything that is not one of the four letters is not scored. A free-text
+ * grade of "good" is somebody's opinion, and quietly reading it as a B
+ * would put an invented number into an average the processor prices on.
+ */
+const GRADE_POINTS = Object.freeze({ A: 4, B: 3, C: 2, D: 1 });
+
+function gradePoints(grade) {
+  if (!grade) return null;
+  const key = String(grade).trim().toUpperCase();
+  return GRADE_POINTS[key] ?? null;
+}
+
+function pointsToGrade(points) {
+  if (!Number.isFinite(points) || points <= 0) return null;
+  if (points >= 3.5) return 'A';
+  if (points >= 2.5) return 'B';
+  if (points >= 1.5) return 'C';
+  return 'D';
+}
+
+/**
+ * THE AGGREGATOR'S BOOK.
+ *
+ * The third and last partner type that was being shown a lending
+ * dashboard. An offtaker does not lend, insure or sell inputs — they buy
+ * produce at a weighbridge — so the figures are tonnes, quality and what
+ * is still standing in a field.
+ *
+ * WHAT IS REAL HERE AND WHAT IS NOT
+ *
+ * Heabron asked for a harvest forecast "based on heabron satellite +
+ * planting date". There is no satellite crop analytics in this platform:
+ * `services/satellite` fetches static map IMAGERY for a farm's
+ * coordinates, which is a picture, not an NDVI reading. So the forecast is
+ * built from what farmers and agents actually recorded — the expected
+ * harvest date and expected yield on `seasonal_productions` — and it says
+ * so on the card. A tonnage attributed to satellite analysis we do not
+ * perform would be a number nobody could defend, and a processor books
+ * trucks and warehouse space against it.
+ */
+async function processorPartnerDashboard(sb, partnerId, visible) {
+  const intake = await sb
+    .from('processor_intake')
+    .select('id, farmer_id, cooperative_id, crop, net_weight_kg, gross_weight_kg, moisture_pct, grade, price_per_kg, amount, received_at')
+    .eq('partner_id', partnerId)
+    .limit(20000);
+  if (intake.error) throw intake.error;
+  const rows = intake.data || [];
+
+  // Where the produce came from. An intake names a farmer or a cooperative,
+  // and neither carries a state, so both are read in chunks.
+  const farmerIds = [...new Set(rows.map((r) => r.farmer_id).filter(Boolean))];
+  const coopIds = [...new Set(rows.map((r) => r.cooperative_id).filter(Boolean))];
+  const stateOfFarmer = new Map();
+  const stateOfCoop = new Map();
+  for (const group of chunk(farmerIds)) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, state').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const f of res.data || []) stateOfFarmer.set(f.id, f.state);
+  }
+  for (const group of chunk(coopIds)) {
+    if (!group.length) continue;
+    const res = await sb.from('cooperatives').select('id, state').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const c of res.data || []) stateOfCoop.set(c.id, c.state);
+  }
+
+  const num = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const suppliers = new Set();
+  const byCrop = new Map();
+  const byState = new Map();
+  const qualityByMonth = new Map();
+  const priceByMonth = new Map();
+
+  let totalKg = 0;
+  let totalValue = 0;
+  let gradePointSum = 0;
+  let gradedCount = 0;
+  let moistureSum = 0;
+  let moistureCount = 0;
+
+  const addTo = (map, key, kg, value) => {
+    const row = map.get(key) || { kg: 0, value: 0, loads: 0 };
+    row.kg += kg;
+    row.value += value;
+    row.loads += 1;
+    map.set(key, row);
+  };
+
+  for (const r of rows) {
+    const kg = num(r.net_weight_kg);
+    const value = num(r.amount);
+    totalKg += kg;
+    totalValue += value;
+    if (r.farmer_id) suppliers.add(r.farmer_id);
+
+    const crop = normaliseCrop(r.crop) || 'Not recorded';
+    addTo(byCrop, crop, kg, value);
+
+    const state = r.farmer_id ? stateOfFarmer.get(r.farmer_id) : stateOfCoop.get(r.cooperative_id);
+    addTo(byState, state || 'Not recorded', kg, value);
+
+    const points = gradePoints(r.grade);
+    if (points !== null) {
+      gradePointSum += points;
+      gradedCount += 1;
+    }
+    if (r.moisture_pct !== null && r.moisture_pct !== undefined && Number.isFinite(Number(r.moisture_pct))) {
+      moistureSum += Number(r.moisture_pct);
+      moistureCount += 1;
+    }
+
+    // Month buckets for the two trends. Keyed YYYY-MM so they sort.
+    const month = r.received_at ? String(r.received_at).slice(0, 7) : null;
+    if (month) {
+      if (points !== null) {
+        const q = qualityByMonth.get(month) || { sum: 0, n: 0 };
+        q.sum += points;
+        q.n += 1;
+        qualityByMonth.set(month, q);
+      }
+      // Weighted by weight, not a mean of prices: one 50kg load at a high
+      // price must not move the line as much as a 20-tonne one.
+      const price = num(r.price_per_kg);
+      if (price > 0 && kg > 0) {
+        const p = priceByMonth.get(month) || { value: 0, kg: 0 };
+        p.value += price * kg;
+        p.kg += kg;
+        priceByMonth.set(month, p);
+      }
+    }
+  }
+
+  const averageGradePoints = gradedCount > 0
+    ? Math.round((gradePointSum / gradedCount) * 100) / 100
+    : null;
+
+  /*
+    WHAT IS STILL STANDING IN A FIELD.
+
+    From `seasonal_productions` — the expected harvest date and expected
+    yield that agents record — for the farmers released to this processor.
+    Not from satellite: see the note on this function.
+  */
+  const releasedFarmerIds = new Set(visible?.farmerIds || []);
+  const coopIdList = [...(visible?.cooperativeIds || [])];
+  const releasedIds = new Set(releasedFarmerIds);
+  for (const group of chunk(coopIdList)) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, state').in('cooperative_id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const f of res.data || []) {
+      releasedIds.add(f.id);
+      if (!stateOfFarmer.has(f.id)) stateOfFarmer.set(f.id, f.state);
+    }
+  }
+  for (const group of chunk([...releasedFarmerIds])) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, state').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const f of res.data || []) if (!stateOfFarmer.has(f.id)) stateOfFarmer.set(f.id, f.state);
+  }
+
+  const productions = [];
+  for (const group of chunk([...releasedIds])) {
+    if (!group.length) continue;
+    const res = await sb
+      .from('seasonal_productions')
+      .select('id, farmer_id, crop, expected_harvest_date, expected_yield_tonnes, actual_yield_tonnes')
+      .in('farmer_id', group)
+      .limit(20000);
+    if (res.error) throw res.error;
+    productions.push(...(res.data || []));
+  }
+
+  const today = new Date();
+  const dayKey = (d) => d.toISOString().slice(0, 10);
+  const plus = (days) => {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() + days);
+    return dayKey(d);
+  };
+  const todayKey = dayKey(today);
+  const in14 = plus(14);
+  const in30 = plus(30);
+  const in60 = plus(60);
+
+  let tonnes14 = 0;
+  let tonnes30 = 0;
+  let farmers14 = 0;
+  let overdueTonnes = 0;
+  let overdueFarmers = 0;
+  const forecastRows = new Map();
+
+  for (const p of productions) {
+    // Already harvested and recorded: not standing, not coming.
+    if (p.actual_yield_tonnes !== null && p.actual_yield_tonnes !== undefined) continue;
+    const date = p.expected_harvest_date;
+    if (!date) continue;
+    const tonnes = num(p.expected_yield_tonnes);
+    if (!(tonnes > 0)) continue;
+
+    if (date < todayKey) {
+      // Ready — the date has gone — and nothing has come in against it.
+      // This is the "harvest ready but not yet picked up" headache.
+      overdueTonnes += tonnes;
+      overdueFarmers += 1;
+      continue;
+    }
+    if (date <= in14) {
+      tonnes14 += tonnes;
+      farmers14 += 1;
+    }
+    if (date <= in30) tonnes30 += tonnes;
+    if (date <= in60) {
+      const crop = normaliseCrop(p.crop) || 'Not recorded';
+      const state = stateOfFarmer.get(p.farmer_id) || 'Not recorded';
+      const key = `${crop}::${state}`;
+      const row = forecastRows.get(key) || { crop, state, tonnes: 0, farmers: 0, from: date };
+      row.tonnes += tonnes;
+      row.farmers += 1;
+      if (date < row.from) row.from = date;
+      forecastRows.set(key, row);
+    }
+  }
+
+  const rank = (map, limit) =>
+    [...map.entries()]
+      .map(([label, v]) => ({
+        label,
+        kg: Math.round(v.kg * 100) / 100,
+        tonnes: Math.round((v.kg / 1000) * 100) / 100,
+        value: Math.round(v.value * 100) / 100,
+        loads: v.loads,
+      }))
+      .sort((a, b) => b.kg - a.kg)
+      .slice(0, limit);
+
+  const months = [...new Set([...qualityByMonth.keys(), ...priceByMonth.keys()])].sort().slice(-12);
+
+  return {
+    kind: 'processor',
+    offtake: {
+      suppliers: suppliers.size,
+      suppliersReachable: releasedIds.size,
+      totalKg: Math.round(totalKg * 100) / 100,
+      totalTonnes: Math.round((totalKg / 1000) * 100) / 100,
+      totalValue: Math.round(totalValue * 100) / 100,
+      loads: rows.length,
+    },
+    quality: {
+      // Null, not zero: an unscored book has no average, and 0 would read
+      // as the worst produce anybody has ever delivered.
+      averagePoints: averageGradePoints,
+      averageGrade: pointsToGrade(averageGradePoints),
+      gradedLoads: gradedCount,
+      ungradedLoads: rows.length - gradedCount,
+      averageMoisture: moistureCount > 0 ? Math.round((moistureSum / moistureCount) * 100) / 100 : null,
+    },
+    harvest: {
+      tonnes14: Math.round(tonnes14 * 100) / 100,
+      tonnes30: Math.round(tonnes30 * 100) / 100,
+      farmers14,
+      // Expected date passed, nothing recorded against it.
+      overdueTonnes: Math.round(overdueTonnes * 100) / 100,
+      overdueFarmers,
+      // Named so nobody reads this as a satellite product.
+      source: 'recorded_expectations',
+      forecast: [...forecastRows.values()]
+        .map((r) => ({ ...r, tonnes: Math.round(r.tonnes * 100) / 100 }))
+        .sort((a, b) => b.tonnes - a.tonnes)
+        .slice(0, 10),
+    },
+    charts: {
+      byCrop: rank(byCrop, 8),
+      byState: rank(byState, 8),
+      qualityTrend: months
+        .filter((m) => qualityByMonth.has(m))
+        .map((m) => {
+          const q = qualityByMonth.get(m);
+          return { month: m, points: Math.round((q.sum / q.n) * 100) / 100, loads: q.n };
+        }),
+      priceTrend: months
+        .filter((m) => priceByMonth.has(m))
+        .map((m) => {
+          const p = priceByMonth.get(m);
+          return { month: m, pricePerKg: Math.round((p.value / p.kg) * 100) / 100, kg: Math.round(p.kg) };
+        }),
+    },
+  };
+}
+
 async function partnerDashboard(req, res) {
   const sb = supabaseAdmin();
   const partnerId = req.user.partnerId;
@@ -893,6 +1200,7 @@ async function partnerDashboard(req, res) {
   const forOrgType = {
     insurance: () => insurancePartnerDashboard(sb, partnerId),
     supplier: () => supplierPartnerDashboard(sb, partnerId, visible),
+    processor: () => processorPartnerDashboard(sb, partnerId, visible),
   }[req.user.orgType];
 
   if (forOrgType) {
@@ -1318,6 +1626,7 @@ module.exports = {
   // shaping is tested directly.
   insurancePartnerDashboard,
   supplierPartnerDashboard,
+  processorPartnerDashboard,
   seasonOf,
   YOUTH_MIN_AGE,
   YOUTH_MAX_AGE,

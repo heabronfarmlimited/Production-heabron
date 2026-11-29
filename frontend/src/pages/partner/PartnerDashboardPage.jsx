@@ -7,7 +7,9 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, MetricCard, Skeleton } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { orgRoleCan } from '@/lib/brand';
-import { formatNaira, formatNumber, formatScore, humanize } from '@/lib/utils';
+import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
+
+import { formatDate, formatNaira, formatNumber, formatScore, humanize } from '@/lib/utils';
 
 /**
  * What a partner organisation opens first.
@@ -125,6 +127,7 @@ export default function PartnerDashboardPage() {
           {
             insurance: 'Your cover on Heabron farmers, and how the book is performing.',
             supplier: 'What you are selling to Heabron farmers, and what is still to reach them.',
+            processor: 'What you have taken off Heabron farms, and what is still in the ground.',
           }[kind] || 'What is waiting on you, and how the book is performing.'
         }
         actions={
@@ -132,6 +135,8 @@ export default function PartnerDashboardPage() {
             <Button onClick={() => navigate('/partner/claims')}>Review claims</Button>
           ) : kind === 'supplier' ? (
             <Button onClick={() => navigate('/partner/orders')}>Open orders</Button>
+          ) : kind === 'processor' ? (
+            <Button onClick={() => navigate('/partner/intake')}>Record intake</Button>
           ) : (
             <Button onClick={() => navigate('/partner/financing')}>Review applications</Button>
           )
@@ -149,6 +154,8 @@ export default function PartnerDashboardPage() {
         <InsuranceBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
       ) : kind === 'supplier' ? (
         <SupplierBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
+      ) : kind === 'processor' ? (
+        <ProcessorBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
       ) : (
         <LendingBook data={data} isLoading={isLoading} navigate={navigate} totals={totals} />
       )}
@@ -665,6 +672,287 @@ function SupplierBook({ data, isLoading, navigate, totals }) {
         organisation.
       </p>
     </>
+  );
+}
+
+/* ══════════════════════════════════════════════════════ processor ══ */
+
+/** A month key (2026-11) as "Nov 26", for a compact axis. */
+function shortMonth(key) {
+  const [y, m] = String(key).split('-');
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${names[Number(m) - 1] || m} ${String(y).slice(2)}`;
+}
+
+/**
+ * The aggregator's book: tonnes in, what they cost, how good they were,
+ * and what is still standing in a field.
+ */
+function ProcessorBook({ data, isLoading, navigate, totals }) {
+  const offtake = data?.offtake || {};
+  const quality = data?.quality || {};
+  const harvest = data?.harvest || {};
+  const charts = data?.charts || {};
+
+  const overdueTonnes = Number(harvest.overdueTonnes || 0);
+  const forecast = Array.isArray(harvest.forecast) ? harvest.forecast : [];
+  const qualityTrend = (Array.isArray(charts.qualityTrend) ? charts.qualityTrend : []).map((p) => ({
+    ...p,
+    label: shortMonth(p.month),
+  }));
+  const priceTrend = (Array.isArray(charts.priceTrend) ? charts.priceTrend : []).map((p) => ({
+    ...p,
+    label: shortMonth(p.month),
+  }));
+
+  return (
+    <>
+      {/* Harvest that is ready and still on the farm. */}
+      {!isLoading && overdueTonnes > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/partner/intake')}
+          className="card card-pad mb-5 flex w-full items-baseline gap-3 border-amber-300 bg-amber-50 text-left transition-colors hover:border-amber-400"
+        >
+          <span className="text-figure font-semibold tabular text-ink">
+            {formatNumber(overdueTonnes)}
+          </span>
+          <span>
+            <span className="block text-base font-medium text-ink">
+              tonnes past their harvest date and not yet collected
+            </span>
+            <span className="block text-meta text-slate-600">
+              Across {formatNumber(harvest.overdueFarmers || 0)} farmer
+              {harvest.overdueFarmers === 1 ? '' : 's'} released to you. Still standing in the field.
+            </span>
+          </span>
+        </button>
+      )}
+
+      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-3">
+        {isLoading ? (
+          Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)
+        ) : (
+          <>
+            <MetricCard
+              label="Total farmers supplying me"
+              value={formatNumber(offtake.suppliers ?? 0)}
+              sub={`${formatNumber(offtake.suppliersReachable ?? 0)} released to you in total`}
+              to="/partner/farmers"
+            />
+            <MetricCard
+              label="Total produce offtaken"
+              value={`${formatNumber(offtake.totalTonnes ?? 0)} t`}
+              sub={`Across ${formatNumber(offtake.loads ?? 0)} intake${offtake.loads === 1 ? '' : 's'}`}
+              to="/partner/intake"
+            />
+            <MetricCard
+              label="Total value paid to farmers"
+              value={formatNaira(offtake.totalValue ?? 0)}
+              sub="Priced at the weighbridge"
+              to="/partner/intake"
+            />
+            {/*
+              "Harvest ready but not yet picked up" — from the expected
+              harvest dates on the released farmers' production records,
+              where the date has passed and nothing has come in against it.
+            */}
+            <MetricCard
+              label="Pending deliveries"
+              tone={overdueTonnes > 0 ? 'alert' : 'default'}
+              value={`${formatNumber(overdueTonnes)} t`}
+              sub={
+                overdueTonnes > 0
+                  ? `${formatNumber(harvest.overdueFarmers || 0)} farmers past their harvest date`
+                  : 'Nothing ready and uncollected'
+              }
+              to="/partner/intake"
+            />
+            {/*
+              Averaged from the grade on each intake. Null where nothing has
+              been graded — 0 would read as the worst produce ever delivered.
+            */}
+            <MetricCard
+              label="Average quality score"
+              value={quality.averageGrade ? `${quality.averageGrade} · ${formatScore(quality.averagePoints)}` : '—'}
+              sub={
+                quality.averageGrade
+                  ? `${formatNumber(quality.gradedLoads || 0)} graded${
+                      quality.averageMoisture !== null && quality.averageMoisture !== undefined
+                        ? ` · ${formatScore(quality.averageMoisture)}% moisture`
+                        : ''
+                    }`
+                  : 'No intake has been graded yet'
+              }
+              to="/partner/intake"
+            />
+            <MetricCard
+              label="Upcoming harvests"
+              value={`${formatNumber(harvest.tonnes14 ?? 0)} t`}
+              sub={`In 14 days · ${formatNumber(harvest.tonnes30 ?? 0)} t within 30`}
+              to="/partner/farmers"
+            />
+          </>
+        )}
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Offtake by crop</h2>
+            <Button variant="ghost" onClick={() => navigate('/partner/batches')}>Batches</Button>
+          </div>
+          <TonnageBars rows={charts.byCrop} empty="Nothing has been received yet." />
+
+          <div className="mt-6 border-t border-slate-100 pt-4">
+            <h3 className="text-base font-semibold text-ink">Offtake by state</h3>
+            <p className="text-meta text-slate-500">Where the produce is coming from, for logistics.</p>
+            <TonnageBars rows={charts.byState} empty="Nothing has been received yet." />
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Harvest forecast</h2>
+            <span className="text-meta text-slate-500">Next 60 days</span>
+          </div>
+          {/*
+            NOT A SATELLITE PRODUCT.
+
+            Heabron asked for this "based on heabron satellite + planting
+            date". The platform has satellite IMAGERY — a picture of a farm
+            — and no crop analytics, so a tonnage attributed to satellite
+            analysis would be invented. These are the expected harvest dates
+            and expected yields that agents recorded, and the card says so,
+            because a processor books trucks and warehouse space on it.
+          */}
+          <p className="mt-1 text-meta text-slate-500">
+            From the harvest dates and expected yields recorded on released farmers&rsquo;
+            production records.
+          </p>
+          {!forecast.length ? (
+            <p className="py-8 text-center text-base text-slate-500">
+              No harvests are recorded as due in the next 60 days.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {forecast.map((r) => (
+                <li
+                  key={`${r.crop}-${r.state}`}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl border border-whisper bg-bone/40 px-3 py-2"
+                >
+                  <span className="text-base font-medium text-ink">
+                    {humanize(r.crop)} · {r.state}
+                  </span>
+                  <span className="text-base tabular text-ink">
+                    <span className="font-semibold">{formatNumber(r.tonnes)} t</span>
+                    <span className="text-meta text-slate-500">
+                      {' '}· {formatNumber(r.farmers)} farmer{r.farmers === 1 ? '' : 's'} · from{' '}
+                      {formatDate(r.from)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+        <Card>
+          <h2 className="text-lead font-semibold text-ink">Quality trend</h2>
+          <p className="mt-1 text-meta text-slate-500">
+            Average grade of what arrived, by month. 4 is an A, 1 is a D.
+          </p>
+          {qualityTrend.length < 2 ? (
+            <p className="py-8 text-center text-base text-slate-500">
+              {qualityTrend.length === 1
+                ? 'One month of graded intake so far — a trend needs two.'
+                : 'No intake has been graded yet.'}
+            </p>
+          ) : (
+            <div className="mt-3 h-[180px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={qualityTrend} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  {/* 1 to 4 fixed: the grades are the scale, and an
+                      auto-fitted axis would make a drift from B to B-minus
+                      look like a collapse. */}
+                  <YAxis domain={[1, 4]} ticks={[1, 2, 3, 4]} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    formatter={(v) => [`${v} points`, 'Average grade']}
+                    contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #E4E7E5' }}
+                  />
+                  <Line type="monotone" dataKey="points" stroke="#2C6B47" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <h2 className="text-lead font-semibold text-ink">Price trend</h2>
+          <p className="mt-1 text-meta text-slate-500">
+            What you paid per kg, by month, weighted by weight — so one small load at an odd
+            price does not move the line.
+          </p>
+          {priceTrend.length < 2 ? (
+            <p className="py-8 text-center text-base text-slate-500">
+              {priceTrend.length === 1
+                ? 'One month of priced intake so far — a trend needs two.'
+                : 'No intake has been priced yet.'}
+            </p>
+          ) : (
+            <div className="mt-3 h-[180px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={priceTrend} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis domain={['dataMin - 10', 'dataMax + 10']} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    formatter={(v) => [formatNaira(v), 'Per kg']}
+                    contentStyle={{ fontSize: 12, borderRadius: 10, border: '1px solid #E4E7E5' }}
+                  />
+                  <Line type="monotone" dataKey="pricePerKg" stroke="#2C6B47" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <p className="mt-4 text-meta text-slate-500">
+        {formatNumber(totals.farmersVisible || 0)} farmers and{' '}
+        {formatNumber(totals.cooperativesVisible || 0)} cooperatives have been released to your
+        organisation.
+      </p>
+    </>
+  );
+}
+
+/** Tonnes and value per row, as a proportional bar. */
+function TonnageBars({ rows, empty }) {
+  if (!rows?.length) return <p className="py-8 text-center text-base text-slate-500">{empty}</p>;
+  const max = Math.max(...rows.map((r) => Number(r.kg) || 0), 1);
+  return (
+    <ul className="mt-4 space-y-3">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-base text-ink">{humanize(r.label)}</span>
+            <span className="shrink-0 text-base tabular text-ink">
+              <span className="font-medium">{formatNumber(r.tonnes)} t</span>
+              <span className="text-meta text-slate-500"> · {formatNaira(r.value)}</span>
+            </span>
+          </div>
+          <div className="mt-1 h-2 w-full overflow-hidden rounded-sm bg-slate-100">
+            <span
+              className="block h-full rounded-sm bg-forest-500"
+              style={{ width: `${Math.max(2, ((Number(r.kg) || 0) / max) * 100)}%` }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -60,6 +60,7 @@ import {
   CircleDashed,
   ClipboardList,
   CloudOff,
+  Crosshair,
   Download,
   Eye,
   EyeOff,
@@ -162,6 +163,9 @@ export const Icon = {
   Score: make(LineChart),
   Tasks: make(ListChecks),
   Document: make(FileText),
+  /* "Use my current location" on the farm form. A crosshair, not the
+     U+25CE BULLSEYE character the button used to render as text. */
+  Locate: make(Crosshair),
 
   /* money */
   Wallet: make(Wallet),

@@ -29,10 +29,10 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Icon } from '../../../components/Icon';
+import { BrandMark } from '../../../components/BrandMark';
 import { Screen } from '../../../components/ui/Surface';
 import { routes } from '../../../core/navigation/routes';
-import { radius, space, theme } from '../../../core/theme/tokens';
+import { space, theme } from '../../../core/theme/tokens';
 import { fontWeights } from '../../../core/theme/typography';
 import { useResponsive } from '../../../core/theme/useResponsive';
 import { CredentialsStep } from '../components/CredentialsStep';
@@ -69,9 +69,7 @@ export function RegisterScreen() {
   return (
     <Screen edges={['top', 'bottom']} background={theme.surface} onBack={handleBack}>
       <View style={styles.head}>
-        <View style={styles.mark}>
-          <Icon.AddFarmer size={26} color={theme.textOnBrand} />
-        </View>
+        <BrandMark size={52} variant="full" />
         <Text style={[type('title'), styles.title]}>Become a field agent</Text>
         <Text style={[type('body'), styles.subtitle]}>
           {STEP_SUBTITLE[step] ?? STEP_SUBTITLE[0]}
@@ -107,16 +105,7 @@ export function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  head: { paddingTop: space.lg, paddingBottom: space.xl },
-  mark: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.md,
-    backgroundColor: theme.surfaceBrand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.lg,
-  },
+  head: { paddingTop: space.lg, paddingBottom: space.xl, gap: space.lg },
   title: { fontFamily: fontWeights.bold, color: theme.text },
   subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 340 },
 

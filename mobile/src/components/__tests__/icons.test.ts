@@ -49,6 +49,16 @@ const PICTOGRAPHIC = new RegExp(
     '\\u{1F000}-\\u{1FAFF}' + // emoji and pictographs
     '\\u{2190}-\\u{21FF}' + //  arrows
     '\\u{2300}-\\u{23FF}' + //  technical (⌛ ⏳ ⌚)
+    '\\u{25A0}-\\u{25FF}' + //  geometric shapes — the gap this class had.
+    //                          The GPS "use my location" button on the farm
+    //                          form drew U+25CE BULLSEYE as text, and the
+    //                          consent recorder drew U+25CF BLACK CIRCLE.
+    //                          Neither is pictographic, so neither was
+    //                          caught, and both are exactly the thing this
+    //                          test exists to stop: a glyph standing in for
+    //                          an icon, at whatever weight the handset's
+    //                          font happens to draw it, ignoring the colour
+    //                          and size it was given.
     '\\u{2600}-\\u{27BF}' + //  dingbats (✓ ✕ ✎ ☁ ⚠ ➕)
     '\\u{2B00}-\\u{2BFF}' + //  more arrows and stars
     '\\u{FF0B}' + //            ＋ fullwidth plus, used as an add icon

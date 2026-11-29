@@ -1,14 +1,28 @@
 /**
- * `_SectionTitle` — extracted from add_farmer_view.dart / edit_farmer_view.dart,
- * where it was declared privately in both files.
+ * The headings inside a long form.
  *
- * Dart: `bodyMedium.copyWith(w700, 16.spMin, color: AppColors.primary)`.
+ * WHAT CHANGED
+ *
+ * `SectionTitle` was 16pt bold in the brand green — `AppColors.primary`,
+ * straight from Dart. On the add-farmer form that put "Personal
+ * Information", "Farm Details" and "Uploads" in the same green as every
+ * link and every primary button on the screen, so the headings read as
+ * things to tap. Green is the action colour in this interface; a heading is
+ * not an action.
+ *
+ * They are the text colour now, and they sit a step below the screen's own
+ * title rather than level with it. The separation between sections comes
+ * from the space above them, which is what separates sections everywhere
+ * else in the app.
+ *
+ * `FormSectionHeading` was 20pt — the same size as the screen heading it
+ * appears under, repeated down the form.
  */
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../../../core/theme/colors';
-import { r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { staticType } from '../../../core/theme/useResponsive';
 
 export function SectionTitle({ title }: { title: string }) {
   return (
@@ -46,30 +60,24 @@ export function Divider() {
 
 const styles = StyleSheet.create({
   title: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(16),
-    fontFamily: fontWeights.bold,
-    fontWeight: '700',
-    color: colors.primary,
+    ...staticType('subheading'),
+    fontFamily: fontWeights.semiBold,
+    color: theme.text,
   },
   detailHeader: {
-    ...textTheme.bodyMedium,
-    fontSize: spMin(16),
+    ...staticType('subheading'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-    color: colors.black,
-    marginBottom: r(12),
+    color: theme.text,
+    marginBottom: space.md,
   },
   formHeading: {
-    ...textTheme.titleMedium,
-    fontSize: spMin(20),
+    ...staticType('subheading'),
     fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
+    color: theme.text,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    // Flutter's Divider colour at the default theme opacity.
-    backgroundColor: 'rgba(107, 114, 128, 0.3)',
+    backgroundColor: theme.border,
     alignSelf: 'stretch',
   },
 });

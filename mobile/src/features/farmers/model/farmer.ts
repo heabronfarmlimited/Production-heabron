@@ -124,6 +124,14 @@ export type NinStatus = 'verified' | 'mismatch' | 'failed' | 'pending' | string;
 /** The 31-field farmer DTO. */
 export interface Farmer {
   id: string;
+  /**
+   * `FM-OY-000317-4` — the handle the farmer is known by everywhere.
+   *
+   * The server assigns it; it is unique, immutable and never reused. Null
+   * only for a record this device created and has not synced yet, where the
+   * UI must say "ID pending sync" rather than show a blank.
+   */
+  publicId: string | null;
   cooperativeId: string | null;
   fullName: string | null;
   dateOfBirth: string | null;
@@ -377,6 +385,7 @@ export function parseFarmer(raw: unknown): Farmer {
 
   return {
     id: str(f.id),
+    publicId: nullableStr(pick(f, 'public_id', 'publicId')),
     cooperativeId: nullableStr(pick(f, 'cooperative_id', 'cooperativeId')),
     fullName: nullableStr(pick(f, 'full_name', 'fullName')),
     dateOfBirth: nullableStr(pick(f, 'date_of_birth', 'dateOfBirth')),

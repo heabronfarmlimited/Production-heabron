@@ -106,6 +106,7 @@ export function CooperativesScreen() {
           renderItem={({ item }: { item: Cooperative }) => (
             <CooperativeListItem
               name={titleCase(item.name)}
+              publicId={item.publicId}
               location={cooperativeLocation({
                 ...item,
                 lga: titleCase(item.lga),

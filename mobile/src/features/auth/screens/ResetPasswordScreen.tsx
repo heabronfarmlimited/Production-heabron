@@ -15,25 +15,24 @@
  *     match check is in the schema rather than a post-submit toast.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Image } from 'expo-image';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
-import { AppSkeleton } from '../../../components/AppSkeleton';
-import { AppTextField } from '../../../components/AppTextField';
-import { AuthBackButton } from '../../../components/BaseAppBar';
-import { images } from '../../../core/theme/assets';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { BrandMark } from '../../../components/BrandMark';
+import { Button } from '../../../components/ui/Button';
+import { PasswordField } from '../../../components/ui/Field';
+import { Screen } from '../../../components/ui/Surface';
+import { space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { showError } from '../../../core/utils/toast';
-import { PasswordIcon } from '../components/FieldIcons';
 import { useResetPassword } from '../hooks/useAuth';
 import { resetPasswordSchema, type ResetPasswordForm } from '../model/validation';
 
 export function ResetPasswordScreen() {
+  const router = useRouter();
+  const { type } = useResponsive();
   const { email = '', otp = '' } = useLocalSearchParams<{
     email?: string;
     otp?: string;
@@ -60,101 +59,68 @@ export function ResetPasswordScreen() {
   };
 
   return (
-    <AppSkeleton isBusy={isPending} bodyPadding={styles.noPadding} scrollable>
-      <Image source={images.appBarBg} style={styles.headerImage} contentFit="cover" />
-
-      <View style={styles.backButton}>
-        <AuthBackButton />
-      </View>
-
-      <View style={styles.body}>
-        <View style={{ height: h(200) }} />
-
-        <Text style={styles.title}>Create new password</Text>
-
-        <View style={{ height: h(20) }} />
-
-        <Text style={styles.subtitle}>
-          {'Set a new password to secure your\naccount and regain access.'}
-        </Text>
-
-        <View style={{ height: h(32) }} />
-
-        <Controller
-          control={control}
-          name="password"
-          render={({ field }) => (
-            <AppTextField
-              title="New Password"
-              hintText="Enter new password"
-              isPassword
-              prefix={<PasswordIcon />}
-              value={field.value}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              error={errors.password?.message}
-              testID="reset-password"
-            />
-          )}
-        />
-
-        <View style={{ height: h(16) }} />
-
-        <Controller
-          control={control}
-          name="confirmPassword"
-          render={({ field }) => (
-            <AppTextField
-              title="Confirm Password"
-              hintText="Confirm new password"
-              isPassword
-              prefix={<PasswordIcon />}
-              value={field.value}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              error={errors.confirmPassword?.message}
-              testID="reset-confirm-password"
-            />
-          )}
-        />
-
-        <View style={{ height: h(48) }} />
-
-        <AppButton
-          text="Create new password"
+    <Screen
+      edges={['top', 'bottom']}
+      background={theme.surface}
+      onBack={() => router.back()}
+      footer={
+        <Button
+          label="Save new password"
+          size="large"
           loading={isPending}
           onPress={handleSubmit(onSubmit)}
           testID="reset-submit"
         />
+      }
+    >
+      <View style={styles.head}>
+        <BrandMark size={52} variant="full" />
+        <View>
+          <Text style={[type('title'), styles.title]}>Create a new password</Text>
+          <Text style={[type('body'), styles.subtitle]}>
+            Set a new password to secure your account and regain access.
+          </Text>
+        </View>
       </View>
-    </AppSkeleton>
+
+      <Controller
+        control={control}
+        name="password"
+        render={({ field }) => (
+          <PasswordField
+            label="New password"
+            placeholder="Enter new password"
+            hint="At least 8 characters, with an upper and lower case letter, a number and a symbol."
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.password?.message}
+            testID="reset-password"
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="confirmPassword"
+        render={({ field }) => (
+          <PasswordField
+            label="Confirm password"
+            placeholder="Enter it again"
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={errors.confirmPassword?.message}
+            testID="reset-confirm-password"
+          />
+        )}
+      />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  noPadding: { paddingHorizontal: 0 },
-  headerImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: h(240),
-    width: '100%',
-  },
-  backButton: { paddingHorizontal: r(16), paddingTop: r(8) },
-  body: { flex: 1, paddingHorizontal: r(16), alignItems: 'center' },
-  title: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(24),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-  },
-  subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
+  head: { paddingTop: space.xxl, paddingBottom: space.xl, gap: space.lg },
+  title: { fontFamily: fontWeights.bold, color: theme.text },
+  subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 340 },
 });

@@ -58,7 +58,20 @@ export function useCreateFarmer() {
     mutationFn: createFarmer,
     onSuccess: (farmer) => {
       invalidate(farmer);
-      showSuccess('Farmer onboarded successfully');
+      /*
+       * The confirmation carries the ID.
+       *
+       * "Show the ID on the save confirmation" — and more practically, this
+       * is the one moment the agent is still standing in front of the
+       * farmer. An ID they can read out now is an ID the farmer can quote
+       * back later; an ID they have to go and find in a list is one nobody
+       * writes down.
+       */
+      showSuccess(
+        farmer.publicId
+          ? `Farmer onboarded. ID ${farmer.publicId}`
+          : 'Farmer onboarded successfully',
+      );
     },
   });
 

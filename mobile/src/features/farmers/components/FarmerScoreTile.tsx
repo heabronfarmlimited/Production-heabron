@@ -30,7 +30,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '../../../components/Icon';
-import { GradeMark } from '../../../components/ui/Status';
+import { GradeMark, RecordId } from '../../../components/ui/Status';
 import { palette, radius, space, theme } from '../../../core/theme/tokens';
 import { fontWeights } from '../../../core/theme/typography';
 import { useResponsive } from '../../../core/theme/useResponsive';
@@ -107,6 +107,17 @@ export function FarmerScoreTile({ farmer, onPress, testID }: FarmerScoreTileProp
         <Text style={[type('subheading'), styles.name]} numberOfLines={1}>
           {name}
         </Text>
+        {/*
+          The ID, directly under the name.
+
+          This is the line the review said was missing from the lists. It
+          goes above the crop detail rather than below it because an agent
+          looking for a specific farmer in a list of three hundred is
+          matching the ID, not the acreage.
+        */}
+        <View style={styles.idLine}>
+          <RecordId id={farmer.publicId} size="small" />
+        </View>
         {detail.length > 0 ? (
           <Text style={[type('caption'), styles.detail]} numberOfLines={1}>
             {detail}
@@ -154,7 +165,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     paddingVertical: space.md,
-    minHeight: 68,
+    minHeight: 84,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.border,
   },
@@ -171,6 +182,7 @@ const styles = StyleSheet.create({
 
   text: { flex: 1, minWidth: 0 },
   name: { fontFamily: fontWeights.semiBold, color: theme.text },
+  idLine: { marginTop: space.xxs },
   detail: { color: theme.textMuted, marginTop: space.xxs },
   missing: { color: theme.wait, marginTop: space.xxs },
 

@@ -12,26 +12,25 @@
  * `reset` purpose.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppButton } from '../../../components/AppButton';
 import { AppPinCodeField } from '../../../components/AppPinCodeField';
-import { AppSkeleton } from '../../../components/AppSkeleton';
-import { AuthBackButton } from '../../../components/BaseAppBar';
+import { BrandMark } from '../../../components/BrandMark';
+import { Icon } from '../../../components/Icon';
+import { Button } from '../../../components/ui/Button';
+import { Screen } from '../../../components/ui/Surface';
 import { routes } from '../../../core/navigation/routes';
-import { images } from '../../../core/theme/assets';
-import { colors } from '../../../core/theme/colors';
-import { h, r, spMin } from '../../../core/theme/responsive';
-import { fontWeights, textTheme } from '../../../core/theme/typography';
+import { space, theme } from '../../../core/theme/tokens';
+import { fontWeights } from '../../../core/theme/typography';
+import { useResponsive } from '../../../core/theme/useResponsive';
 import { maskEmail } from '../../../core/utils/format';
-import { NextButtonIcon } from '../components/NextButtonIcon';
 import { useForgotPassword } from '../hooks/useAuth';
 import { otpSchema, type OtpForm } from '../model/validation';
 
 export function VerifyResetOtpScreen() {
+  const { type } = useResponsive();
   const router = useRouter();
   const { email = '' } = useLocalSearchParams<{ email?: string }>();
   const { mutate: resend, isPending: resending } = useForgotPassword();
@@ -54,123 +53,74 @@ export function VerifyResetOtpScreen() {
   };
 
   return (
-    <AppSkeleton bodyPadding={styles.noPadding} scrollable>
-      <Image source={images.appBarBg} style={styles.headerImage} contentFit="cover" />
-
-      <View style={styles.backButton}>
-        <AuthBackButton />
-      </View>
-
-      <View style={styles.body}>
-        <View style={{ height: h(200) }} />
-
-        {/* Dart kept the trailing space in this heading. */}
-        <Text style={styles.title}>Enter the 6 digit code </Text>
-
-        <View style={{ height: h(20) }} />
-
-        <Text style={styles.subtitle}>
-          Enter the 6-digit code sent to {maskEmail(email)}.
-        </Text>
-
-        <View style={{ height: h(32) }} />
-
-        <Controller
-          control={control}
-          name="code"
-          render={({ field }) => (
-            <AppPinCodeField
-              value={field.value}
-              onChangeText={field.onChange}
-              onCompleted={() => handleSubmit(proceed)()}
-              error={errors.code?.message}
-              testID="reset-otp"
-            />
-          )}
-        />
-
-        <View style={{ height: h(16) }} />
-
-        <View style={styles.resendRow}>
-          <Text style={styles.muted}>Didn&apos;t get code? </Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={resending || !email}
-            onPress={() => resend(email)}
-            hitSlop={6}
-          >
-            <Text style={[styles.link, resending && styles.linkDisabled]}>
-              Resend
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={{ height: h(48) }} />
-
-        <AppButton
-          text="Next"
-          isOutlined
-          bgColor={NEXT_BG}
-          outlineColor={NEXT_OUTLINE}
-          textColor={colors.greyDeep}
-          iconAlignment="end"
-          icon={<NextButtonIcon />}
+    <Screen
+      edges={['top', 'bottom']}
+      background={theme.surface}
+      onBack={() => router.back()}
+      footer={
+        <Button
+          label="Continue"
+          size="large"
           onPress={handleSubmit(proceed)}
           testID="reset-otp-next"
         />
+      }
+    >
+      <View style={styles.head}>
+        <BrandMark size={52} variant="full" />
+        <View>
+          <Text style={[type('title'), styles.title]}>Enter your code</Text>
+          <Text style={[type('body'), styles.subtitle]}>
+            We sent a 6-digit code to <Text style={styles.address}>{maskEmail(email)}</Text>
+          </Text>
+        </View>
       </View>
-    </AppSkeleton>
+
+      <Controller
+        control={control}
+        name="code"
+        render={({ field }) => (
+          <AppPinCodeField
+            value={field.value}
+            onChangeText={field.onChange}
+            onCompleted={() => handleSubmit(proceed)()}
+            error={errors.code?.message}
+            testID="reset-otp"
+          />
+        )}
+      />
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Send a new code"
+        disabled={resending || !email}
+        onPress={() => resend(email)}
+        hitSlop={10}
+        style={styles.resend}
+      >
+        <Icon.Sync size={16} color={resending ? theme.textFaint : theme.textLink} />
+        <Text style={[type('label'), styles.link, resending && styles.linkDisabled]}>
+          {resending ? 'Sending a new code…' : 'Send a new code'}
+        </Text>
+      </Pressable>
+    </Screen>
   );
 }
 
-const NEXT_BG = '#F9FAFB';
-const NEXT_OUTLINE = '#D1D5DB';
-
 const styles = StyleSheet.create({
-  noPadding: { paddingHorizontal: 0 },
-  headerImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: h(240),
-    width: '100%',
-  },
-  backButton: { paddingHorizontal: r(16), paddingTop: r(8) },
-  body: { flex: 1, paddingHorizontal: r(16), alignItems: 'center' },
-  title: {
-    ...textTheme.headlineMedium,
-    fontSize: spMin(24),
-    fontFamily: fontWeights.semiBold,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  subtitle: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  resendRow: {
+  head: { paddingTop: space.xxl, paddingBottom: space.xl, gap: space.lg },
+  title: { fontFamily: fontWeights.bold, color: theme.text },
+  subtitle: { color: theme.textMuted, marginTop: space.xs, maxWidth: 340 },
+  address: { color: theme.text, fontFamily: fontWeights.semiBold },
+
+  resend: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-end',
+    gap: space.xs,
+    alignSelf: 'flex-start',
+    marginTop: space.lg,
+    paddingVertical: space.sm,
   },
-  muted: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.grey,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  link: {
-    ...textTheme.bodySmall,
-    fontSize: spMin(16),
-    color: colors.primary,
-    fontFamily: fontWeights.medium,
-    fontWeight: '500',
-  },
-  linkDisabled: { opacity: 0.5 },
+  link: { color: theme.textLink, fontFamily: fontWeights.semiBold },
+  linkDisabled: { color: theme.textFaint },
 });

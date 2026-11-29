@@ -12,7 +12,7 @@ const { safeRecalculateFarmer, safeRecalculateCooperative } = require('../servic
 const { shapeFarmer, shapeFarmers } = require('../utils/shapeFarmer');
 const { assertFarmerAccess, assertCooperativeAccess } = require('../utils/ownership');
 const { chunk } = require('../utils/profiles');
-const { containsPattern } = require('../utils/search');
+const { nameOrPublicId } = require('../utils/search');
 const { loanPrincipal } = require('../services/credit-score');
 const { measureFarm } = require('../utils/geo');
 const { summarizeFarms, shapeFarm, shapeFarms, farmAcres } = require('../services/farms');
@@ -111,7 +111,8 @@ async function list(req, res) {
   // `ilike` pattern. `%`, `_` and `,` are all meaningful there: a search for
   // "100%" matched everything, and a comma terminated the filter value and
   // produced a malformed query (a 400 the UI showed as an empty result).
-  if (search) q = q.ilike('full_name', containsPattern(search));
+  // Name or ID: an agent given "FM-OY-000317-4" over the phone types it here.
+  if (search) q = q.or(nameOrPublicId(search, 'full_name'));
   if (state) q = q.eq('state', state);
   if (lga) q = q.eq('lga', lga);
   if (tier) q = q.eq('credit_tier', tier);

@@ -32,4 +32,26 @@ function containsPattern(term) {
   return `%${escapeLikePattern(term)}%`;
 }
 
-module.exports = { escapeLikePattern, containsPattern };
+/**
+ * "Name or ID" — one search box that matches either.
+ *
+ * Every record now carries a readable public ID (CP-OY-0007,
+ * FM-OY-000317-4), and the whole point of giving an agent an ID they can
+ * read over the phone is that someone on the other end can type it back in.
+ * A search that only looks at the name makes the ID write-only.
+ *
+ * Returns a PostgREST `or` expression. The term's metacharacters are already
+ * escaped by `containsPattern`, including the comma that separates the two
+ * branches — a name like "Okafor, Emeka" would otherwise terminate the
+ * expression early and produce a 400.
+ *
+ * @param {string} term
+ * @param {string} nameColumn  'full_name' for farmers, 'name' for cooperatives
+ * @returns {string} e.g. `full_name.ilike.%ade%,public_id.ilike.%ade%`
+ */
+function nameOrPublicId(term, nameColumn) {
+  const pattern = containsPattern(term);
+  return `${nameColumn}.ilike.${pattern},public_id.ilike.${pattern}`;
+}
+
+module.exports = { escapeLikePattern, containsPattern, nameOrPublicId };

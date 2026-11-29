@@ -58,7 +58,7 @@ export default function CooperativeDetailPage() {
 
       <PageHeader
         title={c.name || 'Cooperative'}
-        description={[c.lga, c.state].filter(Boolean).join(', ')}
+        description={[c.public_id, [c.lga, c.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
         actions={
           <>
             <ExportButton

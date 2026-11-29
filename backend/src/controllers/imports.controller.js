@@ -63,6 +63,8 @@ async function bulkImport(req, res) {
   const cooperativeCache = new Map();
   const createdCoopIds = new Set();
   const createdFarmerIds = [];
+  /** `{ line, name, publicId }` per imported farmer, for the response. */
+  const importedFarmers = [];
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -152,6 +154,16 @@ async function bulkImport(req, res) {
       }).select().single();
       if (farmerErr) throw farmerErr;
       createdFarmerIds.push(farmer.id);
+      /*
+       * The ID the trigger just assigned, paired with the name from the
+       * file.
+       *
+       * Somebody who uploads 300 farmers needs to know which ID belongs to
+       * which row, and the alternative is searching the list 300 times.
+       * The IDs come back free here because migration 019 assigns them on
+       * insert, so the import did not have to be taught to allocate them.
+       */
+      importedFarmers.push({ line: lineNo, name: farmerName, publicId: farmer.public_id || null });
 
       if (farmSize > 0 || cropType) {
         // FIXED — the farm profile insert discarded its error, so a farmer
@@ -218,6 +230,9 @@ async function bulkImport(req, res) {
       cooperativesCreated: createdCoopIds.size,
       farmersCreated: createdFarmerIds.length,
     },
+    // Row number, name and assigned ID, so the upload can be reconciled
+    // against the file it came from.
+    importedFarmers,
     errors,
   });
 }

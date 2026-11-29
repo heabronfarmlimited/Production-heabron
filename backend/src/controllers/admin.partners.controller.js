@@ -11,6 +11,7 @@ const config = require('../config');
 const logger = require('../utils/logger');
 const { containsPattern } = require('../utils/search');
 const { organisationPublicId } = require('../services/public-id');
+const { insurancePartnerDashboard } = require('./dashboard.controller');
 
 /** Attach each organisation's derived HB-ORG-0007 to a list of rows. */
 const withOrgIds = (rows) =>
@@ -244,10 +245,27 @@ async function getPartner(req, res) {
   }
   totals.totalAmount = Math.round(totals.totalAmount * 100) / 100;
 
+  /*
+    An insurer is not judged on a lending queue.
+
+    This card read "Waiting on them · Approved · Committed" for every
+    partner, so Heabron's own staff opening Mext Insurance saw three zeroes
+    from the financing table and a prompt to open the financing queue. The
+    same complaint the insurer made about their dashboard, one screen over
+    and on our side of it. For an insurance partner the figures come from
+    their own book instead, using the shaping the portal uses, so the two
+    screens cannot disagree about the loss ratio.
+  */
+  let insurance = null;
+  if (data.org_type === 'insurance') {
+    const book = await insurancePartnerDashboard(sb, req.params.partnerId);
+    insurance = { cover: book.cover, book: book.book };
+  }
+
   return ok(res, {
     ...data,
     org_public_id: organisationPublicId(data.org_number),
-    stats: { users: userRes.count || 0, financing: totals },
+    stats: { users: userRes.count || 0, financing: totals, insurance },
   });
 }
 

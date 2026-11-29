@@ -216,16 +216,21 @@ export function MetricCard({ label, value, sub, tone = 'default', to, onClick })
       }
       className={cn(
         'group relative rounded-md border p-4 transition-colors',
+        // `alert` is for a figure that is bad news when it is high — a loss
+        // ratio over its threshold, say. The card carries the warning so
+        // that a number which needs acting on cannot be read as routine.
         tone === 'primary'
           ? 'border-forest-600 bg-forest-500 text-white'
-          : 'border-slate-200 bg-surface',
+          : tone === 'alert'
+            ? 'border-rust-300 bg-rust-50'
+            : 'border-slate-200 bg-surface',
         clickable && 'cursor-pointer hover:border-forest-300'
       )}
     >
       <p
         className={cn(
           'font-display text-figure font-bold tabular-nums',
-          tone === 'primary' ? 'text-white' : 'text-ink'
+          tone === 'primary' ? 'text-white' : tone === 'alert' ? 'text-rust-600' : 'text-ink'
         )}
       >
         {value}
@@ -233,13 +238,13 @@ export function MetricCard({ label, value, sub, tone = 'default', to, onClick })
       <p
         className={cn(
           'mt-1 text-base font-medium',
-          tone === 'primary' ? 'text-forest-50' : 'text-slate-600'
+          tone === 'primary' ? 'text-forest-50' : tone === 'alert' ? 'text-rust-700' : 'text-slate-600'
         )}
       >
         {label}
       </p>
       {sub && (
-        <p className={cn('mt-0.5 text-meta', tone === 'primary' ? 'text-forest-100' : 'text-slate-500')}>
+        <p className={cn('mt-0.5 text-meta', tone === 'primary' ? 'text-forest-100' : tone === 'alert' ? 'text-rust-500' : 'text-slate-500')}>
           {sub}
         </p>
       )}

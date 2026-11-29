@@ -266,6 +266,158 @@ async function adminDashboard(req, res) {
   });
 }
 
+/**
+ * THE INSURER'S BOOK.
+ *
+ * An insurance company does not lend. Until now every partner, whatever
+ * they do, opened on the same screen: Outstanding, Repaid, Cooperatives
+ * financed, "Your borrowers by grade". An underwriter has no borrowers and
+ * nothing outstanding — the figures were not merely empty, they were
+ * answers to questions nobody at that organisation had asked.
+ *
+ * These six are the ones Heabron specified, and the sixth is the one that
+ * matters: loss ratio is what an underwriter is judged on.
+ *
+ * WHAT EACH FIGURE IS MADE OF, AND WHY
+ *
+ * The definitions are deliberate, because a loss ratio built on the wrong
+ * denominator is worse than no loss ratio at all — it is a number that will
+ * be quoted upwards.
+ *
+ *   Premium collected  Policies that were actually in force: `active` and
+ *                      `expired`. A `quoted` policy was priced and never
+ *                      sold, and `lapsed` means the premium was never paid
+ *                      — counting either as income inflates the denominator
+ *                      and flatters the loss ratio. `cancelled` is left out
+ *                      for the same reason: cover ended early and what was
+ *                      earned is a question this table cannot answer.
+ *
+ *   Claims paid        `assessed_amount` on claims marked `paid`, which is
+ *                      the figure that was agreed, falling back to the
+ *                      amount claimed where no assessment was recorded.
+ *                      Those fallbacks are counted and reported, because a
+ *                      paid claim with no assessed amount is a data gap and
+ *                      the loss ratio rests on it.
+ *
+ *   Loss ratio         Paid over collected, as a percentage, and NULL when
+ *                      no premium has been collected. Not zero: zero reads
+ *                      as a flawless book. An insurer with no premium and
+ *                      no claims has no loss ratio, and the card says so.
+ */
+async function insurancePartnerDashboard(sb, partnerId) {
+  const [policies, claims] = await Promise.all([
+    sb
+      .from('insurance_policies')
+      .select('id, farmer_id, cooperative_id, premium, status, end_date')
+      .eq('partner_id', partnerId)
+      .limit(10000),
+    sb
+      .from('insurance_claims')
+      .select('id, status, claimed_amount, assessed_amount')
+      .eq('partner_id', partnerId)
+      .limit(10000),
+  ]);
+  if (policies.error) throw policies.error;
+  if (claims.error) throw claims.error;
+
+  const policyRows = policies.data || [];
+  const claimRows = claims.data || [];
+
+  const EARNED = new Set(['active', 'expired']);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const farmersCovered = new Set();
+  const cooperativesCovered = new Set();
+  let premiumCollected = 0;
+  let premiumQuoted = 0;
+  let activePolicies = 0;
+  let activePastEndDate = 0;
+  const policyStatus = { quoted: 0, active: 0, expired: 0, cancelled: 0, lapsed: 0 };
+
+  for (const p of policyRows) {
+    if (policyStatus[p.status] !== undefined) policyStatus[p.status] += 1;
+
+    // A quote is not cover, so it does not make somebody a covered farmer.
+    if (p.status !== 'quoted') {
+      if (p.farmer_id) farmersCovered.add(p.farmer_id);
+      if (p.cooperative_id) cooperativesCovered.add(p.cooperative_id);
+    }
+
+    const premium = Number(p.premium);
+    if (Number.isFinite(premium) && premium > 0) {
+      if (EARNED.has(p.status)) premiumCollected += premium;
+      if (p.status === 'quoted') premiumQuoted += premium;
+    }
+
+    if (p.status === 'active') {
+      activePolicies += 1;
+      // Still marked active with its cover period behind it. Not an error
+      // here — a flag for whoever runs the book.
+      if (p.end_date && p.end_date < today) activePastEndDate += 1;
+    }
+  }
+
+  let claimsPaidAmount = 0;
+  let claimsPaidCount = 0;
+  let claimsOpen = 0;
+  let paidWithoutAssessment = 0;
+  const claimStatus = {
+    submitted: 0, under_review: 0, approved: 0, rejected: 0, paid: 0, withdrawn: 0,
+  };
+
+  for (const c of claimRows) {
+    if (claimStatus[c.status] !== undefined) claimStatus[c.status] += 1;
+    if (c.status === 'submitted' || c.status === 'under_review') claimsOpen += 1;
+
+    if (c.status === 'paid') {
+      claimsPaidCount += 1;
+      const assessed = Number(c.assessed_amount);
+      if (Number.isFinite(assessed) && c.assessed_amount !== null) {
+        claimsPaidAmount += assessed;
+      } else {
+        const claimed = Number(c.claimed_amount);
+        if (Number.isFinite(claimed)) claimsPaidAmount += claimed;
+        paidWithoutAssessment += 1;
+      }
+    }
+  }
+
+  premiumCollected = Math.round(premiumCollected * 100) / 100;
+  claimsPaidAmount = Math.round(claimsPaidAmount * 100) / 100;
+
+  return {
+    kind: 'insurance',
+    cover: {
+      farmersCovered: farmersCovered.size,
+      cooperativesCovered: cooperativesCovered.size,
+      activePolicies,
+      activePastEndDate,
+      totalPolicies: policyRows.length,
+      policyStatus,
+    },
+    book: {
+      premiumCollected,
+      // Priced and not yet sold. Not income, and never part of the ratio,
+      // but it is the pipeline and the insurer will want to see it.
+      premiumQuoted: Math.round(premiumQuoted * 100) / 100,
+      claimsFiled: claimRows.length,
+      claimsOpen,
+      claimsPaidCount,
+      claimsPaidAmount,
+      paidWithoutAssessment,
+      // Null, not 0 — see the note above.
+      lossRatio: premiumCollected > 0
+        ? Math.round((claimsPaidAmount / premiumCollected) * 1000) / 10
+        : null,
+      // The threshold Heabron named. Returned rather than hard-coded in the
+      // page, so the line the card draws and the line described here cannot
+      // drift apart.
+      lossRatioWarnAbove: 70,
+      claimStatus,
+    },
+  };
+}
+
 async function partnerDashboard(req, res) {
   const sb = supabaseAdmin();
   const partnerId = req.user.partnerId;
@@ -277,6 +429,27 @@ async function partnerDashboard(req, res) {
   // institution that has been given forty, is both wrong and a disclosure
   // of the platform's size that nobody decided to make.
   const visible = await partnerVisibleIds(sb, partnerId);
+
+  /*
+    An underwriter gets the underwriting book, and none of the lending
+    queries below are run for them — a loan read on behalf of an insurer is
+    work done to produce a figure that cannot mean anything to them.
+
+    `kind` tells the portal which dashboard it is looking at. Only insurance
+    branches today; supplier and processor still fall through to the lending
+    view, which is wrong for them in exactly the same way and is noted in
+    the handover rather than guessed at here.
+  */
+  if (req.user.orgType === 'insurance') {
+    const book = await insurancePartnerDashboard(sb, partnerId);
+    return ok(res, {
+      ...book,
+      totals: {
+        cooperativesVisible: visible.cooperativeIds.size,
+        farmersVisible: visible.farmerIds.size,
+      },
+    });
+  }
 
   const [forwarded] = await Promise.all([
     // FIXED — a second query re-fetched the approved subset only to sum it,
@@ -355,6 +528,9 @@ async function partnerDashboard(req, res) {
   }
 
   return ok(res, {
+    // Named so the portal does not have to infer which dashboard it holds
+    // by probing for keys.
+    kind: 'lending',
     totals: {
       ...totals,
       // Records this organisation may actually open.
@@ -682,6 +858,10 @@ module.exports = {
   // can be wrong in a way nobody notices, so it is tested directly rather
   // than through the whole dashboard handler.
   farmerDemographics,
+  // Exported for scripts/verify-insurance-dashboard.js: the loss ratio and
+  // what feeds it are the figures an underwriter is judged on, so the
+  // shaping is tested directly.
+  insurancePartnerDashboard,
   YOUTH_MIN_AGE,
   YOUTH_MAX_AGE,
   adminDashboard,

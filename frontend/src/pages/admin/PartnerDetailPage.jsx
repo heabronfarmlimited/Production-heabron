@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { Card, Code, Skeleton, StatusPill, MetricCard } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { asRows, formatDate, formatNaira, formatNumber, initials } from '@/lib/utils';
+import { asRows, formatDate, formatNaira, formatNumber, formatScore, initials } from '@/lib/utils';
 import { PARTNER_TYPE_LABELS, ORG_ROLE_LABELS, DECISION_ROLE_LABELS } from '@/lib/brand';
 import toast from 'react-hot-toast';
 
@@ -52,6 +52,13 @@ export default function PartnerDetailPage() {
       </Card>
     );
   }
+
+  // Present only for an insurance partner; the server decides, not the page.
+  const insurance = partner.stats?.insurance || null;
+  const lossRatio = insurance?.book?.lossRatio;
+  const hasLossRatio = typeof lossRatio === 'number' && Number.isFinite(lossRatio);
+  const lossRatioHigh =
+    hasLossRatio && lossRatio > Number(insurance?.book?.lossRatioWarnAbove ?? 70);
 
   return (
     <>
@@ -132,25 +139,72 @@ export default function PartnerDetailPage() {
         */}
       <PartnerTeam partnerId={partner.id} orgType={partner.org_type} />
 
-      {/* Stats */}
-      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <MetricCard label="People" value={formatNumber(partner.stats?.users || 0)} sub="Accounts on this organisation" />
-        <MetricCard label="Waiting on them" value={formatNumber(partner.stats?.financing?.pending || 0)} sub="Forwarded, undecided" />
-        <MetricCard label="Approved" value={formatNumber(partner.stats?.financing?.approved || 0)} sub="Applications they funded" />
-        <MetricCard label="Committed" value={formatNaira(partner.stats?.financing?.totalAmount || 0)} sub="Approved principal" />
-      </div>
+      {/*
+        An insurer is not judged on a lending queue.
 
-      {/* FIXED — the page offered no way to reach the requests this partner has
-          been forwarded; the stat tiles were a dead end. */}
-      <Card padded>
-        <h3 className="text-lead font-semibold mb-1">Forwarded financing</h3>
-        <p className="text-sm text-smoke mb-4">
-          Requests routed to {partner.organization_name} are managed from the financing queue.
-        </p>
-        <Button variant="secondary" onClick={() => navigate('/admin/financing')}>
-          Open financing queue
-        </Button>
-      </Card>
+        These tiles read "Waiting on them · Approved · Committed" for every
+        partner, so opening an insurance company showed three zeroes drawn
+        from the financing table and a prompt to open the financing queue —
+        the same complaint the insurer made about their own dashboard, on
+        our side of the platform. The server sends their underwriting book
+        instead, shaped by the same code the portal uses.
+      */}
+      {insurance ? (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <MetricCard label="People" value={formatNumber(partner.stats?.users || 0)} sub="Accounts on this organisation" />
+            <MetricCard
+              label="Farmers covered"
+              value={formatNumber(insurance.cover?.farmersCovered || 0)}
+              sub={`${formatNumber(insurance.cover?.activePolicies || 0)} policies in force`}
+            />
+            <MetricCard
+              label="Premium collected"
+              value={formatNaira(insurance.book?.premiumCollected || 0)}
+              sub={`${formatNumber(insurance.book?.claimsFiled || 0)} claims filed`}
+            />
+            <MetricCard
+              label="Loss ratio"
+              tone={lossRatioHigh ? 'alert' : 'default'}
+              value={hasLossRatio ? `${formatScore(insurance.book.lossRatio)}%` : '—'}
+              sub={
+                hasLossRatio
+                  ? `${formatNaira(insurance.book?.claimsPaidAmount || 0)} paid out`
+                  : 'No premium collected yet'
+              }
+            />
+          </div>
+
+          <Card padded>
+            <h3 className="text-lead font-semibold mb-1">Underwriting</h3>
+            <p className="text-sm text-smoke">
+              {partner.organization_name} issues policies and settles claims from their own
+              portal. Heabron does not route financing to them.
+            </p>
+          </Card>
+        </>
+      ) : (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <MetricCard label="People" value={formatNumber(partner.stats?.users || 0)} sub="Accounts on this organisation" />
+            <MetricCard label="Waiting on them" value={formatNumber(partner.stats?.financing?.pending || 0)} sub="Forwarded, undecided" />
+            <MetricCard label="Approved" value={formatNumber(partner.stats?.financing?.approved || 0)} sub="Applications they funded" />
+            <MetricCard label="Committed" value={formatNaira(partner.stats?.financing?.totalAmount || 0)} sub="Approved principal" />
+          </div>
+
+          {/* FIXED — the page offered no way to reach the requests this partner has
+              been forwarded; the stat tiles were a dead end. */}
+          <Card padded>
+            <h3 className="text-lead font-semibold mb-1">Forwarded financing</h3>
+            <p className="text-sm text-smoke mb-4">
+              Requests routed to {partner.organization_name} are managed from the financing queue.
+            </p>
+            <Button variant="secondary" onClick={() => navigate('/admin/financing')}>
+              Open financing queue
+            </Button>
+          </Card>
+        </>
+      )}
     </>
   );
 }

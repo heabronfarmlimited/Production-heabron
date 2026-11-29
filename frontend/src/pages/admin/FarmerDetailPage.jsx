@@ -20,13 +20,15 @@ import { FarmerProfile } from '@/pages/partner/PartnerCreditReportPage';
  *
  * On a farmer early in their first season that meant a tab strip of four
  * "nothing yet" messages followed by three more cards each saying nothing
- * yet, which is what made this screen look unfinished. The comment that used
- * to sit here claimed the three cards were admin-only because a lender has no
- * business reading a field agent's notes — but the partner report endpoint
- * returns `fieldNotes` too and the partner renders the same `NotesTab`, so
- * the separation it described did not exist. Removing the duplicate is the
- * honest fix; whether partners should see field notes at all is a question
- * about that endpoint, not about this page.
+ * yet, which is what made this screen look unfinished.
+ *
+ * The comment that used to sit here claimed the three cards were admin-only
+ * because a lender has no business reading a field agent's notes. The
+ * instinct was right and the implementation was not: the partner report
+ * returned `fieldNotes` and the partner rendered the same `NotesTab`, so
+ * the separation it described did not exist. It does now — the server
+ * leaves field notes out of a partner's report entirely, and the notes tab
+ * on this page is the admin's alone.
  */
 export default function FarmerDetailPage() {
   const { farmerId } = useParams();

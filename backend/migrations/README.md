@@ -16,16 +16,40 @@ included in it.
 
 ## Existing database
 
-Apply anything numbered above the last file you ran. Right now that is:
+Apply anything numbered above the last file you ran, **in order**. Every file
+is idempotent, so re-running one that has already been applied is safe and
+prints `NOTICE ... already exists, skipping`.
 
-* **`010_settlement_rejected_notification.sql`** — adds the
-  `settlement_rejected` value to the `notification_type` enum. Until it runs, an
-  agent whose cash-out is refused is never notified: the insert fails the enum
-  check, the failure is caught and logged, and the rejection itself still
-  succeeds. Safe to apply at any time and **not a deploy blocker**.
+| File | What it unlocks | How to run it |
+|---|---|---|
+| `010_settlement_rejected_notification.sql` | An agent is told when a cash-out is refused | SQL Editor |
+| `011`–`017` | See each file's own header | SQL Editor |
+| `018_audit_trail.sql` | Names, locations and devices on the audit log | SQL Editor |
+| `019`–`020` | Record IDs; farmer demographics on the admin dashboard | SQL Editor |
+| `021_partner_modules.sql` | Insurance, input supply and offtake for partners | SQL Editor |
+| `022_supplier_payment_and_failed_delivery.sql` | Paid/unpaid on an order; failed delivery with a reason | **as a script — see below** |
+| `023_login_location_source.sql` | Where a login came from, and how we know | SQL Editor |
+| `024_processor_lpo.sql` | Purchase orders, collections and payments for aggregators | SQL Editor |
+| `025_partner_messages.sql` | A partner reaching a farmer through their field agent | **as a script — see below** |
 
-  Postgres requires `ALTER TYPE ... ADD VALUE` to run outside a transaction
-  block, so run it in the SQL Editor, which executes statements individually.
+### The two that must not be wrapped in one transaction
+
+`022` and `025` each add a value to an existing enum and then use it.
+PostgreSQL refuses to let a new enum label be USED in the transaction that
+added it — wrapped, they fail with `unsafe use of new value "..."`.
+
+Both files carry that warning at the top and are already split into parts
+with their own `BEGIN`/`COMMIT`. Run each one **whole, as a script**:
+
+* **Supabase SQL Editor** — paste the whole file and Run. The editor executes
+  statements individually, which is what these need.
+* **psql** — `psql "$DATABASE_URL" -f migrations/025_partner_messages.sql`.
+  Do not add `--single-transaction`.
+
+Anything that wraps the file in one transaction — a migration runner that
+does so by default, or `BEGIN;` pasted around the lot — will fail on the
+part that uses the new label. That is the failure to expect, and splitting
+is the fix, not retrying.
 
 ## `legacy/`
 

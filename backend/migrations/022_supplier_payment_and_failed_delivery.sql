@@ -1,5 +1,11 @@
 -- 022_supplier_payment_and_failed_delivery.sql
 --
+-- RUN THIS FILE AS A SCRIPT. DO NOT WRAP IT IN ONE TRANSACTION.
+--
+-- Part 2 adds a label to an enum and Part 3 uses it. PostgreSQL will not
+-- let a new enum label be USED in the transaction that added it. Wrapped,
+-- this fails with 'unsafe use of new value "failed_delivery"'.
+--
 -- TWO THINGS AN INPUT SUPPLIER ASKED FOR THAT THE ORDER COULD NOT RECORD
 --
 -- 1. WHETHER THE ORDER HAS BEEN PAID FOR

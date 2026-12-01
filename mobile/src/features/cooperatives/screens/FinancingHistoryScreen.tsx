@@ -32,6 +32,7 @@ import { AppSkeleton } from '../../../components/AppSkeleton';
 import { SkeletonList } from '../../../components/Skeleton';
 import { FINANCING_STATUS_TABS } from '../../../core/api/domainConstants';
 import { routes } from '../../../core/navigation/routes';
+import { useRouteParams } from '../../../core/navigation/useRouteParams';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
@@ -43,13 +44,15 @@ import { useFinancingHistory } from '../hooks/useFinancing';
 import type { FinancingHistoryItem } from '../model/financing';
 
 export interface FinancingHistoryScreenProps {
-  cooperativeId: string;
+  /** Optional override. The real value arrives as a route param. */
+  cooperativeId?: string;
 }
 
-export function FinancingHistoryScreen({
-  cooperativeId,
-}: FinancingHistoryScreenProps) {
+export function FinancingHistoryScreen(props: FinancingHistoryScreenProps = {}) {
   const router = useRouter();
+  // The route is /cooperatives/[id]/financing, so the param is `id`.
+  const params = useRouteParams();
+  const cooperativeId = props.cooperativeId ?? params.id ?? '';
   const [tabIndex, setTabIndex] = useState(0);
 
   const activeTab = FINANCING_STATUS_TABS[tabIndex] ?? FINANCING_STATUS_TABS[0];

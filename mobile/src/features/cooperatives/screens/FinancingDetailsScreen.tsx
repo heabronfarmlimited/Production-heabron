@@ -25,6 +25,7 @@ import { format, parseISO } from 'date-fns';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppSkeleton } from '../../../components/AppSkeleton';
+import { useRouteParams } from '../../../core/navigation/useRouteParams';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
@@ -74,10 +75,14 @@ const orDash = (value?: string | null, transform = (v: string) => v): string =>
   value && value.trim().length > 0 ? transform(value) : DASH;
 
 export interface FinancingDetailsScreenProps {
-  id: string;
+  /** Optional override. The real value arrives as a route param. */
+  id?: string;
 }
 
-export function FinancingDetailsScreen({ id }: FinancingDetailsScreenProps) {
+export function FinancingDetailsScreen(props: FinancingDetailsScreenProps = {}) {
+  const params = useRouteParams();
+  const id = props.id ?? params.id ?? '';
+
   const { data: item, isLoading, isError } = useFinancingRequest(id);
 
   if (isLoading && !item) {

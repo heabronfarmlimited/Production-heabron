@@ -60,11 +60,17 @@ export function useCooperatives(filters: CooperativesFilters = {}) {
  * arguments, so the detail screen showed whatever the list query had selected
  * and never reflected an edit.
  */
-export function useCooperative(id: string) {
+export function useCooperative(id?: string) {
+  // Normalised, not asserted. A screen that failed to read its route param
+  // handed this `undefined`, and the old `enabled: id.length > 0` reached
+  // into it and threw during render — which on a release build closes the
+  // app rather than showing a blank screen. A query that simply never runs
+  // is the right failure for a missing id.
+  const key = id ?? '';
   return useQuery({
-    queryKey: qk.cooperative(id),
-    enabled: id.length > 0,
-    queryFn: () => cooperativesApi.fetchCooperative(id),
+    queryKey: qk.cooperative(key),
+    enabled: key !== '',
+    queryFn: () => cooperativesApi.fetchCooperative(key),
   });
 }
 
@@ -78,12 +84,13 @@ export function useCooperative(id: string) {
  * farmer dropdown empty. Each screen calls this hook for itself now; the cache
  * key is the cooperative, so they still share one request.
  */
-export function useCooperativeFarmers(cooperativeId: string) {
+export function useCooperativeFarmers(cooperativeId?: string) {
+  const key = cooperativeId ?? '';
   return usePaginatedList<Farmer>({
-    queryKey: qk.cooperativeFarmers(cooperativeId),
-    url: endpoints.cooperativeFarmers(cooperativeId),
+    queryKey: qk.cooperativeFarmers(key),
+    url: endpoints.cooperativeFarmers(key),
     select: parseFarmerRow,
-    enabled: cooperativeId.length > 0,
+    enabled: key !== '',
   });
 }
 

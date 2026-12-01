@@ -60,7 +60,7 @@ export function useFarmer(id: string, options: { initialData?: Farmer } = {}) {
   const query = useQuery<Farmer>({
     queryKey: qk.farmer(id),
     queryFn: () => fetchFarmer(id),
-    enabled: id.length > 0,
+    enabled: Boolean(id),
     initialData: options.initialData,
   });
 
@@ -78,7 +78,7 @@ export function useCooperativeFarmers(cooperativeId: string) {
   const query = useQuery({
     queryKey: qk.cooperativeFarmers(cooperativeId),
     queryFn: () => fetchCooperativeFarmers(cooperativeId),
-    enabled: cooperativeId.length > 0,
+    enabled: Boolean(cooperativeId),
   });
 
   return {
@@ -101,7 +101,7 @@ export function useFarmerCreditScore(farmerId: string, enabled = true) {
   const query = useQuery<FarmerCreditScoreDetail>({
     queryKey: qk.farmerCreditScore(farmerId),
     queryFn: () => fetchFarmerCreditScore(farmerId),
-    enabled: enabled && farmerId.length > 0,
+    enabled: enabled && Boolean(farmerId),
   });
 
   return {
@@ -121,7 +121,7 @@ export function useSeasonalYield(farmerId: string, enabled = true) {
   const query = useQuery<SeasonalYield>({
     queryKey: qk.farmerSeasonalYield(farmerId),
     queryFn: () => fetchSeasonalYield(farmerId),
-    enabled: enabled && farmerId.length > 0,
+    enabled: enabled && Boolean(farmerId),
   });
 
   return {

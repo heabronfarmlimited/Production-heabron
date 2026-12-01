@@ -41,6 +41,7 @@ import { AppSkeleton } from '../../../components/AppSkeleton';
 import { Icon } from '../../../components/Icon';
 import { GradeMark, RecordId, type Grade } from '../../../components/ui/Status';
 import { routes } from '../../../core/navigation/routes';
+import { useRouteParams } from '../../../core/navigation/useRouteParams';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { theme } from '../../../core/theme/tokens';
@@ -75,11 +76,17 @@ function normaliseGrade(tier?: string | null): Grade {
 const REQUEST_FINANCING_BG = 'rgb(242, 255, 246)';
 
 export interface CooperativeDetailsScreenProps {
-  id: string;
+  /** Optional override. The real value arrives as a route param. */
+  id?: string;
 }
 
-export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) {
+export function CooperativeDetailsScreen(props: CooperativeDetailsScreenProps = {}) {
   const router = useRouter();
+  // expo-router renders the default export with no props, so the id comes
+  // from the route. Taking it from props alone left it undefined on every
+  // entry and the app closed before anything rendered.
+  const params = useRouteParams();
+  const id = props.id ?? params.id ?? '';
   const agentName = useAuthStore((s) => s.user?.fullName);
 
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -104,6 +111,18 @@ export function CooperativeDetailsScreen({ id }: CooperativeDetailsScreenProps) 
 
   const { exportData, exporting } = useCooperativeExport(cooperative);
   const { mutate: remove, isPending: deleting } = useDeleteCooperative();
+
+  // No id at all. The query is disabled so nothing loads and nothing
+  // errors, which without this would render a silent blank screen — the
+  // same thing a working-but-empty cooperative looks like. It means the
+  // screen was reached without a route param, so say that.
+  if (!id) {
+    return (
+      <AppSkeleton appBarTitle="Cooperative Detail">
+        <EmptyState text="No cooperative was chosen. Go back and pick one from the list." />
+      </AppSkeleton>
+    );
+  }
 
   if (isError) {
     return (

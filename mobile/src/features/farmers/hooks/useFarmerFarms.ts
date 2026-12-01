@@ -48,7 +48,7 @@ export function useFarmerFarms(farmerId: string, enabled = true) {
   const query = useQuery<FarmerFarmSet>({
     queryKey: qk.farmerFarms(farmerId),
     queryFn: () => fetchFarmerFarms(farmerId),
-    enabled: enabled && farmerId.length > 0,
+    enabled: enabled && Boolean(farmerId),
   });
 
   return {

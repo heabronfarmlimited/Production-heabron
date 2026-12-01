@@ -43,6 +43,7 @@ import {
   REPAYMENT_WINDOW,
   type Option,
 } from '../../../core/api/domainConstants';
+import { useRouteParams } from '../../../core/navigation/useRouteParams';
 import { colors } from '../../../core/theme/colors';
 import { h, r, spMin } from '../../../core/theme/responsive';
 import { fontWeights, textTheme } from '../../../core/theme/typography';
@@ -68,13 +69,16 @@ const SERVER_FIELDS = [
 ] as const;
 
 export interface FinancingRequestScreenProps {
-  cooperativeId: string;
+  /** Optional override. The real value arrives as a route param. */
+  cooperativeId?: string;
 }
 
-export function FinancingRequestScreen({
-  cooperativeId,
-}: FinancingRequestScreenProps) {
+export function FinancingRequestScreen(props: FinancingRequestScreenProps = {}) {
   const router = useRouter();
+  // The route is /cooperatives/[id]/financing/request, so the param is `id`
+  // even though the screen calls it a cooperativeId.
+  const params = useRouteParams();
+  const cooperativeId = props.cooperativeId ?? params.id ?? '';
 
   const { data: cooperative } = useCooperative(cooperativeId);
   const {

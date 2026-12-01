@@ -36,7 +36,7 @@ export function useFarmerFinancingRequests(farmerId: string) {
   const query = useQuery({
     queryKey: qk.financingRequests({ farmerId }),
     queryFn: () => fetchFarmerFinancingRequests(farmerId, { pageSize: 100 }),
-    enabled: farmerId.length > 0,
+    enabled: Boolean(farmerId),
   });
 
   const all: FarmerFinancingRequest[] = query.data?.items ?? [];

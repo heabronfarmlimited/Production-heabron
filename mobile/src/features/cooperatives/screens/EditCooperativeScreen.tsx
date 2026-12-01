@@ -21,6 +21,7 @@
 import { useRouter } from 'expo-router';
 
 import { AppSkeleton } from '../../../components/AppSkeleton';
+import { useRouteParams } from '../../../core/navigation/useRouteParams';
 import { useAuthStore } from '../../auth/model/authStore';
 import { EmptyState } from '../components/EmptyState';
 import { useCooperative, useUpdateCooperative } from '../hooks/useCooperatives';
@@ -34,11 +35,14 @@ import type { CooperativeForm } from '../model/validation';
 import { CooperativeFormScreen } from './CooperativeFormScreen';
 
 export interface EditCooperativeScreenProps {
-  id: string;
+  /** Optional override. The real value arrives as a route param. */
+  id?: string;
 }
 
-export function EditCooperativeScreen({ id }: EditCooperativeScreenProps) {
+export function EditCooperativeScreen(props: EditCooperativeScreenProps = {}) {
   const router = useRouter();
+  const params = useRouteParams();
+  const id = props.id ?? params.id ?? '';
   const user = useAuthStore((s) => s.user);
 
   const { data: cooperative, isLoading, isError } = useCooperative(id);

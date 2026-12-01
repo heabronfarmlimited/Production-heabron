@@ -26,7 +26,7 @@ export function useMarketAccessRecords(farmerId: string) {
   const query = useQuery<MarketAccess[]>({
     queryKey: qk.farmerMarketAccess(farmerId),
     queryFn: () => fetchMarketAccess(farmerId),
-    enabled: farmerId.length > 0,
+    enabled: Boolean(farmerId),
   });
 
   return {

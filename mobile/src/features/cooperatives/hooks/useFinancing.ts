@@ -56,7 +56,7 @@ export function useFinancingHistory(
     url: endpoints.financingRequests,
     params,
     select: parseItem,
-    enabled: cooperativeId.length > 0,
+    enabled: Boolean(cooperativeId),
   });
 }
 
@@ -81,7 +81,7 @@ export function useFarmerFinancingHistory(
     url: endpoints.financingRequests,
     params,
     select: parseItem,
-    enabled: farmerId.length > 0,
+    enabled: Boolean(farmerId),
   });
 }
 
@@ -96,7 +96,7 @@ export function useFarmerFinancingHistory(
 export function useFinancingRequest(id: string) {
   return useQuery({
     queryKey: qk.financingRequest(id),
-    enabled: id.length > 0,
+    enabled: Boolean(id),
     queryFn: () => cooperativesApi.fetchFinancingRequest(id),
   });
 }

@@ -52,7 +52,7 @@ export function useWalletTransaction(id: string) {
   const query = useQuery<WalletTransaction>({
     queryKey: qk.walletTransaction(id),
     queryFn: () => getTransaction(id),
-    enabled: id.length > 0,
+    enabled: Boolean(id),
   });
 
   return {

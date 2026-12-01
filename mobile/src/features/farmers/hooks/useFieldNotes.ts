@@ -21,7 +21,7 @@ export function useFieldNotes(farmerId: string) {
   const query = useQuery<FieldNote[]>({
     queryKey: qk.farmerFieldNotes(farmerId),
     queryFn: () => fetchFieldNotes(farmerId),
-    enabled: farmerId.length > 0,
+    enabled: Boolean(farmerId),
   });
 
   return {

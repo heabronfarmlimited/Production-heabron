@@ -27,7 +27,7 @@ export function useFarmerProductions(farmerId: string) {
     url: farmerLists.productions.url,
     params: { farmerId },
     select: farmerLists.productions.parse,
-    enabled: farmerId.length > 0,
+    enabled: Boolean(farmerId),
   });
 }
 
@@ -45,7 +45,7 @@ export function useProduction(
   const query = useQuery<ProductionYield>({
     queryKey: qk.production(id),
     queryFn: () => fetchProduction(id),
-    enabled: id.length > 0,
+    enabled: Boolean(id),
     initialData: options.initialData,
   });
 

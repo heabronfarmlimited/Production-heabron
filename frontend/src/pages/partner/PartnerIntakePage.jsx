@@ -42,6 +42,7 @@ const [BATCH_OPEN] = statusValues('processor_batch_status', ['open']);
 
 const EMPTY = {
   subject: null,
+  lpoId: '',
   batchId: '',
   crop: '',
   grossWeightKg: '',
@@ -69,6 +70,23 @@ export default function PartnerIntakePage() {
       }),
   });
 
+  // Step 2 of the LPO flow: the orders this delivery could be against.
+  // Scoped to the chosen supplier, because an order written to one farmer
+  // cannot absorb another's crop — the server refuses it, and offering it
+  // here would only produce a confusing error at the scale.
+  const { data: lpos } = useQuery({
+    queryKey: ['partner-lpos-open', form.subject?.kind, form.subject?.id],
+    queryFn: () =>
+      api.list('/partner/lpos', {
+        params: {
+          openOnly: true,
+          farmerId: form.subject?.kind === 'farmer' ? form.subject.id : undefined,
+          pageSize: 100,
+        },
+      }),
+    enabled: open && Boolean(form.subject?.id),
+  });
+
   // Only open batches can take new intake, so only those are offered.
   const { data: batches } = useQuery({
     queryKey: ['partner-batches-open'],
@@ -81,6 +99,10 @@ export default function PartnerIntakePage() {
     onSuccess: (row) => {
       qc.invalidateQueries({ queryKey: ['partner-intake'] });
       qc.invalidateQueries({ queryKey: ['partner-batches'] });
+      // The order's collected weight and outstanding balance have moved.
+      qc.invalidateQueries({ queryKey: ['partner-lpos'] });
+      qc.invalidateQueries({ queryKey: ['partner-lpo'] });
+      qc.invalidateQueries({ queryKey: ['partner-lpo-exposure'] });
       setOpen(false);
       setForm(EMPTY);
       toast.success(
@@ -93,6 +115,14 @@ export default function PartnerIntakePage() {
   const rows = data?.data || [];
   const meta = data?.meta;
   const openBatches = batches?.data || [];
+  // A cooperative's orders are filtered here rather than in the query: the
+  // list endpoint takes farmerId but not cooperativeId, and sending an
+  // unknown parameter would be dropped and quietly return everything.
+  const openLpos = (lpos?.data || []).filter((l) =>
+    form.subject?.kind === 'cooperative'
+      ? l.cooperative_id === form.subject.id
+      : l.farmer_id === form.subject?.id,
+  );
 
   const gross = Number(form.grossWeightKg) || 0;
   const deduction = Number(form.deductionKg) || 0;
@@ -187,6 +217,16 @@ export default function PartnerIntakePage() {
             render: (r) => (Number(r.price_per_kg) ? formatNaira(r.amount) : '—'),
           },
           {
+            key: 'lpo',
+            label: 'Order',
+            render: (r) =>
+              r.processor_lpos?.lpo_no ? (
+                <Code value={r.processor_lpos.lpo_no} className="text-xs" />
+              ) : (
+                <span className="text-slate-400">Walk-in</span>
+              ),
+          },
+          {
             key: 'batch',
             label: 'Batch',
             render: (r) =>
@@ -231,6 +271,7 @@ export default function PartnerIntakePage() {
                 onClick={() =>
                   create.mutate({
                     ...subjectToBody(form.subject),
+                    lpoId: form.lpoId || undefined,
                     batchId: form.batchId || undefined,
                     crop: form.crop || undefined,
                     grossWeightKg: Number(form.grossWeightKg),
@@ -252,9 +293,43 @@ export default function PartnerIntakePage() {
           <SubjectPicker
             required
             value={form.subject}
-            onChange={(s) => set('subject', s)}
+            onChange={(s) => setForm((f) => ({ ...f, subject: s, lpoId: '' }))}
             disabled={create.isPending}
           />
+
+          <Field
+            label="Against purchase order"
+            hint={
+              form.subject?.id
+                ? 'Links this delivery to what was ordered, so the order shows what is still owed.'
+                : 'Choose the supplier first.'
+            }
+          >
+            <Select
+              value={form.lpoId}
+              onChange={(e) => {
+                const chosen = openLpos.find((l) => l.id === e.target.value);
+                setForm((f) => ({
+                  ...f,
+                  lpoId: e.target.value,
+                  // The order already says which crop and what price was
+                  // agreed. Re-typing them at the scale is how the two
+                  // records end up disagreeing.
+                  crop: chosen?.crop || f.crop,
+                  pricePerKg: chosen ? String(chosen.price_per_kg) : f.pricePerKg,
+                }));
+              }}
+              disabled={!form.subject?.id}
+            >
+              <option value="">No order — walk-in delivery</option>
+              {openLpos.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.lpo_no} · {l.crop} · {formatNumber(l.quantity_kg)} kg at{' '}
+                  {formatNaira(l.price_per_kg)}/kg
+                </option>
+              ))}
+            </Select>
+          </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Crop">

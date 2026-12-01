@@ -55,6 +55,7 @@ import PartnerCataloguePage from '@/pages/partner/PartnerCataloguePage';
 import PartnerOrdersPage from '@/pages/partner/PartnerOrdersPage';
 import PartnerIntakePage from '@/pages/partner/PartnerIntakePage';
 import PartnerBatchesPage from '@/pages/partner/PartnerBatchesPage';
+import PartnerLposPage from '@/pages/partner/PartnerLposPage';
 
 /**
  * FIXED — there was no error boundary anywhere in the tree, so any render-time
@@ -341,6 +342,7 @@ export default function App() {
         <Route path="claims" element={<PartnerClaimsPage />} />
         <Route path="catalogue" element={<PartnerCataloguePage />} />
         <Route path="orders" element={<PartnerOrdersPage />} />
+        <Route path="lpos" element={<PartnerLposPage />} />
         <Route path="intake" element={<PartnerIntakePage />} />
         <Route path="batches" element={<PartnerBatchesPage />} />
 

@@ -61,6 +61,16 @@ const ENUM_LABELS = Object.freeze({
   supplier_payment_status: ['unpaid', 'paid'],
   supplier_delivery_failure_reason: ['farmer_not_available', 'bad_road', 'rejected', 'phone_off'],
   processor_batch_status: ['open', 'closed', 'shipped'],
+  processor_lpo_status: [
+    'draft',
+    'sent',
+    'accepted',
+    'ready_for_pickup',
+    'collected',
+    'paid',
+    'cancelled',
+  ],
+  processor_payment_kind: ['advance', 'balance'],
   partner_org_role: ['org_admin', 'decision', 'analyst', 'finance_officer'],
   admin_permission_set: ['operations', 'finance', 'partnerships', 'data_quality', 'reporting'],
   auth_event_type: [

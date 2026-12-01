@@ -49,10 +49,13 @@ async function listIntake(req, res) {
 
   let q = sb
     .from('processor_intake')
-    .select('*, processor_batches(batch_no)', { count: 'exact' })
+    .select('*, processor_batches(batch_no), processor_lpos(lpo_no, crop, status)', {
+      count: 'exact',
+    })
     .eq('partner_id', req.user.partnerId);
 
   if (batchId) q = q.eq('batch_id', batchId);
+  if (req.query.lpoId) q = q.eq('lpo_id', req.query.lpoId);
   if (crop) q = q.eq('crop', crop);
   if (search) q = q.ilike('intake_no', `%${String(search).trim()}%`);
 
@@ -90,12 +93,38 @@ async function createIntake(req, res) {
     batchId = batch.id;
   }
 
+  // Step 2 of the LPO flow. The order has to be this processor's own and
+  // must be for the same supplier the produce came from — the database
+  // refuses otherwise, but refusing here gives the weighbridge a sentence
+  // rather than a constraint name.
+  let lpoId = null;
+  if (b.lpoId) {
+    const lpo = await loadOwned(sb, 'processor_lpos', b.lpoId, partnerId);
+    if (lpo.status === 'cancelled' || lpo.status === 'paid') {
+      throw new ModuleAccessError(
+        `LPO ${lpo.lpo_no} is ${lpo.status} and cannot take another collection.`,
+        409,
+      );
+    }
+    const sameSubject =
+      (lpo.farmer_id || null) === (subject.farmer_id || null) &&
+      (lpo.cooperative_id || null) === (subject.cooperative_id || null);
+    if (!sameSubject) {
+      throw new ModuleAccessError(
+        `LPO ${lpo.lpo_no} was written to a different supplier.`,
+        409,
+      );
+    }
+    lpoId = lpo.id;
+  }
+
   const { data, error } = await sb
     .from('processor_intake')
     .insert({
       partner_id: partnerId,
       ...subject,
       batch_id: batchId,
+      lpo_id: lpoId,
       delivery_id: b.deliveryId || null,
       crop: b.crop || null,
       gross_weight_kg: b.grossWeightKg,
@@ -108,7 +137,7 @@ async function createIntake(req, res) {
       created_by: req.user.userId,
       // net_weight_kg and amount are set by trigger.
     })
-    .select('*, processor_batches(batch_no)')
+    .select('*, processor_batches(batch_no), processor_lpos(lpo_no, crop, status)')
     .single();
   if (error) throw error;
 
@@ -117,7 +146,12 @@ async function createIntake(req, res) {
     action: 'intake_recorded',
     entityType: 'processor_intake',
     entityId: data.id,
-    metadata: { intakeNo: data.intake_no, netKg: data.net_weight_kg, amount: data.amount },
+    metadata: {
+      intakeNo: data.intake_no,
+      netKg: data.net_weight_kg,
+      amount: data.amount,
+      lpoId: lpoId || undefined,
+    },
     req,
   });
 

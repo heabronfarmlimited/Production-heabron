@@ -702,6 +702,13 @@ const listQueries = {
   orders: listQueryWithStatus('supplier_order_status'),
   // processor_batches.status
   batches: listQueryWithStatus('processor_batch_status'),
+  // processor_lpos.status
+  lpos: listQueryWithStatus('processor_lpo_status').keys({
+    crop: Joi.string().max(80).empty('').optional(),
+    season: Joi.string().max(40).empty('').optional(),
+    farmerId: Joi.string().uuid().empty('').optional(),
+    openOnly: Joi.boolean().empty('').optional(),
+  }),
   // change_requests.status
   changeRequests: listQueryWithStatus('change_request_status'),
   // data_consents.status
@@ -1046,6 +1053,10 @@ const updateOrderPayment = Joi.object({
 
 const createIntake = Joi.object({
   ...subjectKeys,
+  // Step 2 of the LPO flow: a collection recorded against the order it
+  // was promised under. Optional, because produce still arrives from
+  // farmers nobody wrote an order to.
+  lpoId: Joi.string().uuid().optional(),
   batchId: Joi.string().uuid().optional(),
   deliveryId: Joi.string().uuid().optional(),
   crop: Joi.string().max(80).allow('', null).optional(),
@@ -1065,6 +1076,65 @@ const createIntake = Joi.object({
   }),
   notes: Joi.string().max(2000).allow('', null).optional(),
 }).concat(oneSubject);
+
+const createLpo = Joi.object({
+  ...subjectKeys,
+  crop: Joi.string().max(80).required(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  quantityKg: Joi.number().greater(0).max(10000000).required(),
+  pricePerKg: money.required(),
+  expectedDate: Joi.date().iso().optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).concat(oneSubject);
+
+const updateLpo = Joi.object({
+  crop: Joi.string().max(80).optional(),
+  season: Joi.string().max(40).allow('', null).optional(),
+  quantityKg: Joi.number().greater(0).max(10000000).optional(),
+  pricePerKg: money.optional(),
+  expectedDate: Joi.date().iso().allow(null).optional(),
+  notes: Joi.string().max(2000).allow('', null).optional(),
+}).min(1);
+
+const setLpoStatus = Joi.object({
+  status: Joi.string().valid(...ENUM_LABELS.processor_lpo_status).required(),
+  // Required when cancelling: an order abandoned without a stated reason
+  // is the one nobody can account for a season later.
+  reason: Joi.string().max(500).when('status', {
+    is: 'cancelled',
+    then: Joi.required(),
+    otherwise: Joi.allow('', null).optional(),
+  }),
+});
+
+const createLpoPayment = Joi.object({
+  lpoId: Joi.string().uuid().required(),
+  amount: money.greater(0).required(),
+  // `kind` is deliberately absent. Whether a payment is an advance is a
+  // fact about whether the crop has arrived, decided on the server.
+  paidAt: Joi.date().iso().max('now').optional().messages({
+    'date.max': 'A payment cannot be dated in the future.',
+  }),
+  method: Joi.string().max(60).allow('', null).optional(),
+  reference: Joi.string().max(120).allow('', null).optional(),
+  note: Joi.string().max(2000).allow('', null).optional(),
+});
+
+const intakeListQuery = listQuery.keys({
+  batchId: Joi.string().uuid().empty('').optional(),
+  lpoId: Joi.string().uuid().empty('').optional(),
+  crop: Joi.string().max(80).empty('').optional(),
+});
+
+const lpoPaymentListQuery = listQuery.keys({
+  lpoId: Joi.string().uuid().empty('').optional(),
+  kind: Joi.string().valid(...ENUM_LABELS.processor_payment_kind).empty('').optional(),
+});
+
+const lpoExposureQuery = Joi.object({
+  farmerId: Joi.string().uuid().empty('').optional(),
+  cooperativeId: Joi.string().uuid().empty('').optional(),
+});
 
 const createBatch = Joi.object({
   crop: Joi.string().max(80).allow('', null).optional(),
@@ -1142,6 +1212,13 @@ module.exports = {
   updateOrderStatus,
   updateOrderPayment,
   createIntake,
+  intakeListQuery,
+  createLpo,
+  updateLpo,
+  setLpoStatus,
+  createLpoPayment,
+  lpoPaymentListQuery,
+  lpoExposureQuery,
   createBatch,
   updateBatch,
 };

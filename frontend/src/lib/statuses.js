@@ -92,6 +92,16 @@ export const STATUS_LABELS = Object.freeze({
     'phone_off',
   ]),
   processor_batch_status: Object.freeze(['open', 'closed', 'shipped']),
+  processor_lpo_status: Object.freeze([
+    'draft',
+    'sent',
+    'accepted',
+    'ready_for_pickup',
+    'collected',
+    'paid',
+    'cancelled',
+  ]),
+  processor_payment_kind: Object.freeze(['advance', 'balance']),
 });
 
 /**

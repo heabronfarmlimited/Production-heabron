@@ -198,6 +198,9 @@ const PARTNER_BY_TYPE = {
 
   processor: [
     { group: 'Offtake', items: [
+      // First, because the order is the thing the other two hang off:
+      // write the order, weigh in against it, pay against it.
+      { to: '/partner/lpos', label: 'Purchase orders', icon: 'FileText' },
       { to: '/partner/intake', label: 'Intake', icon: 'Truck' },
       { to: '/partner/batches', label: 'Batches', icon: 'Boxes' },
     ] },

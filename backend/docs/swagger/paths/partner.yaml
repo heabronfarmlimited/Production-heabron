@@ -667,3 +667,169 @@
     responses:
       '200': { description: Amended, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
       '409': { description: That move is not allowed from the batch's current status }
+
+# ── LPO ──────────────────────────────────────────────────────────────────
+# The aggregator's purchase order, and the two records that hang off it:
+# the collection that arrived against it and the payment that left against
+# it. Both carry lpoId; the order's running totals are maintained by the
+# database, never posted by a client.
+
+/partner/lpos:
+  get:
+    tags: [Partner — Offtake]
+    summary: List purchase orders
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: crop, in: query, schema: { type: string } }
+      - { name: season, in: query, schema: { type: string } }
+      - { name: farmerId, in: query, schema: { type: string, format: uuid } }
+      - name: openOnly
+        in: query
+        description: Only orders that have not settled — excludes paid and cancelled.
+        schema: { type: boolean }
+    responses:
+      '200': { description: Page of LPOs, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Offtake]
+    summary: Write a purchase order
+    description: >
+      Created as a draft. The order number and the total are assigned by the
+      database from quantity and price, so neither is accepted from the client.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [crop, quantityKg, pricePerKg]
+            properties:
+              farmerId: { type: string, format: uuid }
+              cooperativeId: { type: string, format: uuid }
+              crop: { type: string }
+              season: { type: string }
+              quantityKg: { type: number }
+              pricePerKg: { type: number }
+              expectedDate: { type: string, format: date }
+              notes: { type: string }
+    responses:
+      '201': { description: LPO written, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/lpos/exposure:
+  get:
+    tags: [Partner — Offtake]
+    summary: Advances outstanding against crop not yet delivered
+    description: >
+      What a farmer or cooperative is already holding on orders that have
+      not been collected. Read before writing a new advance.
+    parameters:
+      - { name: farmerId, in: query, schema: { type: string, format: uuid } }
+      - { name: cooperativeId, in: query, schema: { type: string, format: uuid } }
+    responses:
+      '200': { description: Open advances and their total, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/lpos/{lpoId}:
+  parameters:
+    - name: lpoId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Partner — Offtake]
+    summary: One purchase order, with its collections and payments
+    responses:
+      '200': { description: The LPO, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { $ref: '#/components/responses/NotFound' }
+  patch:
+    tags: [Partner — Offtake]
+    summary: Change the terms of a draft order
+    description: >
+      Only while the order is a draft. Once it has been sent to the farmer the
+      terms are what was agreed; changing them means cancelling and writing a
+      new order.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              crop: { type: string }
+              season: { type: string }
+              quantityKg: { type: number }
+              pricePerKg: { type: number }
+              expectedDate: { type: string, format: date }
+              notes: { type: string }
+    responses:
+      '200': { description: LPO updated, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: The order has already been sent }
+
+/partner/lpos/{lpoId}/status:
+  parameters:
+    - name: lpoId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Offtake]
+    summary: Move a purchase order along
+    description: >
+      draft → sent → accepted → ready_for_pickup → collected → paid, with
+      cancelled available until money has been paid out. An order cannot be
+      marked collected with nothing weighed in against it, nor paid while a
+      balance is outstanding.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                enum: [draft, sent, accepted, ready_for_pickup, collected, paid, cancelled]
+              reason:
+                type: string
+                description: Required when cancelling.
+    responses:
+      '200': { description: LPO moved, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: The move is not allowed from the current status }
+
+/partner/lpo-payments:
+  get:
+    tags: [Partner — Offtake]
+    summary: Payments and advances made against purchase orders
+    parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: lpoId, in: query, schema: { type: string, format: uuid } }
+      - { name: kind, in: query, schema: { type: string, enum: [advance, balance] } }
+    responses:
+      '200': { description: Page of payments, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Offtake]
+    summary: Record a payment against a purchase order
+    description: >
+      Whether the payment is an advance or a balance is decided by the server
+      from whether anything has been collected against the order, not sent by
+      the client. A payment cannot take an order past the greater of its
+      ordered value and what was actually collected.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [lpoId, amount]
+            properties:
+              lpoId: { type: string, format: uuid }
+              amount: { type: number }
+              paidAt: { type: string, format: date-time }
+              method: { type: string }
+              reference: { type: string }
+              note: { type: string }
+    responses:
+      '201': { description: Payment recorded, with the order's new totals, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: The payment would exceed the order's value }

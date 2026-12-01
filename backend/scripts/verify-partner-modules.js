@@ -214,6 +214,8 @@ test('each module belongs to exactly one organisation type', () => {
     catalogue: 'supplier',
     orders: 'supplier',
     intake: 'processor',
+    lpos: 'processor',
+    lpo_payments: 'processor',
     batches: 'processor',
   });
 

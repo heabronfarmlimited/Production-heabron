@@ -78,11 +78,17 @@ const STATE_TONE = {
   completed: 'good',
   disbursed: 'good',
   paid: 'good',
+  collected: 'good',
   earned: 'good',
   granted: 'good',
 
   // Waiting on a person.
   pending: 'wait',
+  // The LPO's middle stages. Each one is a thing somebody still has to do:
+  // the farmer has to answer, pick the crop, or bring it in.
+  sent: 'wait',
+  accepted: 'wait',
+  ready_for_pickup: 'wait',
   pending_verification: 'wait',
   partially_approved: 'wait',
   mismatch: 'wait',
@@ -102,6 +108,7 @@ const STATE_TONE = {
 
   // Nothing has happened yet.
   unscored: 'idle',
+  draft: 'idle',
   superseded: 'idle',
   cancelled: 'idle',
   released: 'idle',

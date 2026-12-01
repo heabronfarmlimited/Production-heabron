@@ -37,6 +37,8 @@ const MODULE_OWNER = Object.freeze({
   orders: 'supplier',
   intake: 'processor',
   batches: 'processor',
+  lpos: 'processor',
+  lpo_payments: 'processor',
 });
 
 /**

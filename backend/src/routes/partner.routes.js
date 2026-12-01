@@ -19,6 +19,7 @@ const dataAccess = require('../controllers/dataAccess.controller');
 const insurance = require('../controllers/partner.insurance.controller');
 const supplier = require('../controllers/partner.supplier.controller');
 const processor = require('../controllers/partner.processor.controller');
+const lpo = require('../controllers/partner.lpo.controller');
 const { requireModule } = require('../services/partner-modules');
 const { imageUpload } = require('../middleware/upload');
 
@@ -158,12 +159,30 @@ router.patch('/orders/:orderId/status', requireModule('orders'), CAN_DECIDE, req
 router.patch('/orders/:orderId/payment', requireModule('orders'), CAN_DECIDE, requireParamUuid('orderId'), validate(v.updateOrderPayment), asyncHandler(supplier.updateOrderPayment));
 
 // Processor — intake and batches.
-router.get('/intake', requireModule('intake'), ANY_MEMBER, validate(v.listQuery, 'query'), asyncHandler(processor.listIntake));
+router.get('/intake', requireModule('intake'), ANY_MEMBER, validate(v.intakeListQuery, 'query'), asyncHandler(processor.listIntake));
 router.post('/intake', requireModule('intake'), CAN_DECIDE, validate(v.createIntake), asyncHandler(processor.createIntake));
 
 router.get('/batches', requireModule('batches'), ANY_MEMBER, validate(v.listQueries.batches, 'query'), asyncHandler(processor.listBatches));
 router.post('/batches', requireModule('batches'), CAN_DECIDE, validate(v.createBatch), asyncHandler(processor.createBatch));
 router.get('/batches/:batchId', requireModule('batches'), ANY_MEMBER, requireParamUuid('batchId'), asyncHandler(processor.getBatch));
 router.patch('/batches/:batchId', requireModule('batches'), CAN_DECIDE, requireParamUuid('batchId'), validate(v.updateBatch), asyncHandler(processor.updateBatch));
+
+// Processor — the LPO, and what hangs off it.
+//
+// Order matters: /lpos/exposure is declared before /lpos/:lpoId, or Express
+// matches "exposure" as a UUID parameter and the route 404s on a param guard
+// instead of answering.
+router.get('/lpos', requireModule('lpos'), ANY_MEMBER, validate(v.listQueries.lpos, 'query'), asyncHandler(lpo.listLpos));
+router.post('/lpos', requireModule('lpos'), CAN_DECIDE, validate(v.createLpo), asyncHandler(lpo.createLpo));
+router.get('/lpos/exposure', requireModule('lpos'), ANY_MEMBER, validate(v.lpoExposureQuery, 'query'), asyncHandler(lpo.exposure));
+router.get('/lpos/:lpoId', requireModule('lpos'), ANY_MEMBER, requireParamUuid('lpoId'), asyncHandler(lpo.getLpo));
+router.patch('/lpos/:lpoId', requireModule('lpos'), CAN_DECIDE, requireParamUuid('lpoId'), validate(v.updateLpo), asyncHandler(lpo.updateLpo));
+router.patch('/lpos/:lpoId/status', requireModule('lpos'), CAN_DECIDE, requireParamUuid('lpoId'), validate(v.setLpoStatus), asyncHandler(lpo.setLpoStatus));
+
+// Payments are their own endpoint rather than a field on the order: one
+// order takes an advance and then a balance, and folding either into the
+// status flow loses the one that is not the latest.
+router.get('/lpo-payments', requireModule('lpo_payments'), ANY_MEMBER, validate(v.lpoPaymentListQuery, 'query'), asyncHandler(lpo.listPayments));
+router.post('/lpo-payments', requireModule('lpo_payments'), CAN_DECIDE, validate(v.createLpoPayment), asyncHandler(lpo.createPayment));
 
 module.exports = router;

@@ -833,3 +833,64 @@
     responses:
       '201': { description: Payment recorded, with the order's new totals, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
       '409': { description: The payment would exceed the order's value }
+
+# ── Reaching a farmer ────────────────────────────────────────────────────
+# A farmer has no account and their phone number is masked from partners,
+# so "contact farmer" routes to the field agent who holds the record. The
+# agent delivers it and reports back. No contact detail appears in any
+# response here.
+
+/partner/messages:
+  get:
+    tags: [Partner — Farmers]
+    summary: Messages sent to farmers through their field agent
+    parameters:
+      - $ref: '#/components/parameters/StatusParam'
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: farmerId, in: query, schema: { type: string, format: uuid } }
+      - { name: lpoId, in: query, schema: { type: string, format: uuid } }
+      - { name: orderId, in: query, schema: { type: string, format: uuid } }
+    responses:
+      '200': { description: Page of messages, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+  post:
+    tags: [Partner — Farmers]
+    summary: Ask a field agent to pass a message to a farmer
+    description: >
+      Routed to the agent who holds the farmer's record. A farmer with no
+      agent on the record is saved as unrouted for Heabron to assign, rather
+      than refused. No phone number is returned at any point.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [body]
+            properties:
+              farmerId: { type: string, format: uuid }
+              cooperativeId: { type: string, format: uuid }
+              body: { type: string, maxLength: 2000 }
+              lpoId:
+                type: string
+                format: uuid
+                description: The purchase order this is about, if any. Not with orderId.
+              orderId:
+                type: string
+                format: uuid
+                description: The input order this is about, if any. Not with lpoId.
+    responses:
+      '201': { description: Message sent, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+
+/partner/messages/{messageId}/close:
+  parameters:
+    - name: messageId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Partner — Farmers]
+    summary: Withdraw a message that has not been delivered
+    responses:
+      '200': { description: Message withdrawn, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '409': { description: The message has already been delivered }

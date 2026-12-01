@@ -107,6 +107,13 @@ export const endpoints = {
   notificationsReadAll: '/agent/notifications/read-all',
   notificationRead: (id: string) => `/agent/notifications/${id}/read`,
 
+  // ------------------------------------------- partner → farmer messages
+  // A partner cannot reach a farmer directly: the farmer has no account
+  // and their number is masked. The message comes here instead, and this
+  // agent delivers it.
+  messages: '/agent/messages',
+  messageDelivered: (id: string) => `/agent/messages/${id}/delivered`,
+
   // ------------------------------------------------------------- uploads
   upload: (kind: UploadKind) => `/agent/uploads/${kind}`,
   uploadDoc: (kind: UploadKind) => `/agent/uploads-doc/${kind}`,

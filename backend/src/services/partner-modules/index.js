@@ -42,6 +42,17 @@ const MODULE_OWNER = Object.freeze({
 });
 
 /**
+ * Modules every partner type has.
+ *
+ * `requireModule` answers "is this your organisation's module", which is
+ * the wrong question for reaching a farmer: a supplier chasing a failed
+ * delivery and an aggregator chasing a harvest both need it. Kept apart
+ * from MODULE_OWNER rather than given a fifth owner value, so the two
+ * ideas do not get confused later.
+ */
+const SHARED_MODULES = Object.freeze(['messages']);
+
+/**
  * An error the central error handler turns into a 403 with this message.
  *
  * Thrown rather than returned so a controller cannot carry on past it by
@@ -197,6 +208,7 @@ function withSubjects(rows, labels) {
 
 module.exports = {
   MODULE_OWNER,
+  SHARED_MODULES,
   ModuleAccessError,
   requireModule,
   resolveSubject,

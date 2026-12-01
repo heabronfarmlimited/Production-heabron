@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { SubjectPicker, subjectToBody } from '@/components/partner/SubjectPicker';
+import { ContactFarmer } from '@/components/partner/ContactFarmer';
 import { formatDate, formatNaira, formatNumber, humanize, relativeTime } from '@/lib/utils';
 import { statusTabs } from '@/lib/statuses';
 
@@ -462,7 +463,17 @@ function LpoDialog({ lpoId, onClose }) {
           <p className="text-lead font-semibold text-ink">{data.subject?.name || 'Unknown'}</p>
           {data.subject?.publicId && <Code value={data.subject.publicId} />}
         </div>
-        <StatusPill status={data.status} label={humanize(data.status)} />
+        <div className="flex items-center gap-2">
+          {/* Chasing a harvest is the other half of this screen. The
+              message goes to the field agent; no number changes hands. */}
+          <ContactFarmer
+            subject={data.subject}
+            lpoId={lpoId}
+            variant="secondary"
+            label={data.subject?.kind === 'cooperative' ? 'Contact co-op' : 'Contact farmer'}
+          />
+          <StatusPill status={data.status} label={humanize(data.status)} />
+        </div>
       </div>
 
       <dl className="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-4">

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
 import { SubjectPicker, subjectToBody } from '@/components/partner/SubjectPicker';
+import { ContactFarmer } from '@/components/partner/ContactFarmer';
 import { asRows, formatDate, formatNaira, relativeTime } from '@/lib/utils';
 import { statusTabs, statusValues } from '@/lib/statuses';
 
@@ -317,6 +318,17 @@ export default function PartnerOrdersPage() {
                       {label}
                     </Button>
                   ))}
+                  {/* A failed delivery is where somebody reaches for the
+                      phone. There is no number to reach for — the message
+                      goes to the field agent, who delivers it. */}
+                  {r.status === FAILED_DELIVERY && r.subject?.id ? (
+                    <ContactFarmer
+                      subject={r.subject}
+                      orderId={r.id}
+                      variant="ghost"
+                      label={r.subject.kind === 'farmer' ? 'Contact farmer' : 'Contact co-op'}
+                    />
+                  ) : null}
                   {r.status !== 'delivered' && r.status !== 'cancelled' ? (
                     <Button variant="ghost" onClick={() => move.mutate({ id: r.id, next: 'cancelled' })}>
                       Cancel

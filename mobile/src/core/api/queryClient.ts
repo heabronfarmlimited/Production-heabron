@@ -85,6 +85,8 @@ export const qk = {
     ['notifications', filters ?? {}] as const,
   notificationsUnreadCount: ['notifications', 'unread-count'] as const,
 
+  messages: (filters?: object) => ['messages', filters ?? {}] as const,
+
   bankAccount: ['bank-account'] as const,
   imports: (filters?: object) => ['imports', filters ?? {}] as const,
   changeRequests: (filters?: object) =>

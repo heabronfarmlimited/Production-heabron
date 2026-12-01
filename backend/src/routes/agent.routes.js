@@ -24,6 +24,7 @@ const uploads = require('../controllers/uploads.controller');
 const consent = require('../controllers/consent.controller');
 const creditReport = require('../controllers/creditReport.controller');
 const imports = require('../controllers/imports.controller');
+const partnerMessages = require('../controllers/partner.messages.controller');
 const profile = require('../controllers/profile.controller');
 
 const router = express.Router();
@@ -158,5 +159,13 @@ router.get('/consent/:entityType/:entityId', requireParamUuid('entityId'), async
 router.post('/imports', csvUpload.single('file'), asyncHandler(imports.bulkImport));
 router.get('/imports', validate(v.listQuery, 'query'), asyncHandler(imports.listImports));
 router.get('/imports/template', asyncHandler(imports.downloadTemplate));
+
+// --- Messages a partner asked this agent to carry to a farmer ---
+//
+// A farmer has no account, and their phone number is masked from
+// partners. So a partner's "contact farmer" lands here, and the agent
+// delivers it in person on their next visit.
+router.get('/messages', validate(v.agentInboxQuery, 'query'), asyncHandler(partnerMessages.agentInbox));
+router.patch('/messages/:messageId/delivered', requireParamUuid('messageId'), validate(v.deliverPartnerMessage), asyncHandler(partnerMessages.agentDeliver));
 
 module.exports = router;

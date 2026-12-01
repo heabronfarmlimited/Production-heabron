@@ -91,6 +91,8 @@ test('every list endpoint is pinned to the labels of the column it filters', () 
     batches: 'processor_batch_status',
     // The LPO (migration 024).
     lpos: 'processor_lpo_status',
+    // Partner-to-farmer messages, carried by the field agent (025).
+    messages: 'partner_message_status',
   };
   assert.deepEqual(Object.keys(v.listQueries).sort(), Object.keys(expected).sort());
 
@@ -228,6 +230,7 @@ const MUST_BE_PINNED = {
     '/orders': 'orders',
     '/batches': 'batches',
     '/lpos': 'lpos',
+    '/messages': 'messages',
   },
 };
 
@@ -283,6 +286,8 @@ test('no controller reads a status filter without a route pinned for it', () => 
     'partner.processor.controller.js',
     // The LPO list filters processor_lpos.status; /lpos is pinned above.
     'partner.lpo.controller.js',
+    // /messages is pinned above, to partner_message_status.
+    'partner.messages.controller.js',
   ];
   assert.deepEqual(
     reading.sort(),

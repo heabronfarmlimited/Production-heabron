@@ -67,6 +67,18 @@ export function DashboardHeader() {
         </View>
 
         <View style={styles.actions}>
+          {/* Messages a partner asked this agent to carry to a farmer.
+              Beside the bell rather than buried in a menu: a supplier
+              waiting on an answer has no other way through. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Messages to carry to farmers"
+            onPress={() => router.push(routes.messages)}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+          >
+            <Icon.Email size={22} color={theme.text} />
+          </Pressable>
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}

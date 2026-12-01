@@ -717,3 +717,41 @@
         content:
           text/csv:
             schema: { type: string }
+
+/agent/messages:
+  get:
+    tags: [Agent — Notifications]
+    summary: Messages a partner asked this agent to carry to a farmer
+    description: >
+      Scoped to the signed-in agent. Defaults to what is still waiting to be
+      delivered; `all=true` includes the ones already passed on.
+    parameters:
+      - $ref: '#/components/parameters/PageParam'
+      - $ref: '#/components/parameters/PageSizeParam'
+      - { name: all, in: query, schema: { type: boolean } }
+    responses:
+      '200': { description: The agent's message queue, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEnvelope' } } } }
+
+/agent/messages/{messageId}/delivered:
+  parameters:
+    - name: messageId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Agent — Notifications]
+    summary: Confirm the farmer has the message
+    requestBody:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              note:
+                type: string
+                maxLength: 1000
+                description: What to report back — "spoke to him at the market".
+    responses:
+      '200': { description: Marked delivered, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '409': { description: Already delivered, or no longer waiting }

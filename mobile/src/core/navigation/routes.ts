@@ -148,6 +148,12 @@ export const routes = {
 
   // ---------------------------------------------------------- notifications
   notifications: '/notifications',
+
+  // ------------------------------------------------------------ messages
+  // What partners have asked this agent to pass on to a farmer. A farmer
+  // has no account and their number is masked from partners, so the agent
+  // is the route.
+  messages: '/messages',
 } as const;
 
 /** Maps a `SessionRoute` from the auth store to a concrete path. */

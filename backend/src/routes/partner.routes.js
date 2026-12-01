@@ -20,6 +20,7 @@ const insurance = require('../controllers/partner.insurance.controller');
 const supplier = require('../controllers/partner.supplier.controller');
 const processor = require('../controllers/partner.processor.controller');
 const lpo = require('../controllers/partner.lpo.controller');
+const messages = require('../controllers/partner.messages.controller');
 const { requireModule } = require('../services/partner-modules');
 const { imageUpload } = require('../middleware/upload');
 
@@ -184,5 +185,12 @@ router.patch('/lpos/:lpoId/status', requireModule('lpos'), CAN_DECIDE, requirePa
 // status flow loses the one that is not the latest.
 router.get('/lpo-payments', requireModule('lpo_payments'), ANY_MEMBER, validate(v.lpoPaymentListQuery, 'query'), asyncHandler(lpo.listPayments));
 router.post('/lpo-payments', requireModule('lpo_payments'), CAN_DECIDE, validate(v.createLpoPayment), asyncHandler(lpo.createPayment));
+
+// Reaching a farmer. Not behind requireModule: a supplier chasing a failed
+// delivery and an aggregator chasing a harvest both need it, and the
+// message never carries a phone number either way.
+router.get('/messages', ANY_MEMBER, validate(v.listQueries.messages, 'query'), asyncHandler(messages.listMessages));
+router.post('/messages', CAN_DECIDE, validate(v.createPartnerMessage), asyncHandler(messages.createMessage));
+router.patch('/messages/:messageId/close', CAN_DECIDE, requireParamUuid('messageId'), asyncHandler(messages.closeMessage));
 
 module.exports = router;

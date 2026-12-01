@@ -71,6 +71,7 @@ const ENUM_LABELS = Object.freeze({
     'cancelled',
   ],
   processor_payment_kind: ['advance', 'balance'],
+  partner_message_status: ['unrouted', 'routed', 'delivered', 'closed'],
   partner_org_role: ['org_admin', 'decision', 'analyst', 'finance_officer'],
   admin_permission_set: ['operations', 'finance', 'partnerships', 'data_quality', 'reporting'],
   auth_event_type: [

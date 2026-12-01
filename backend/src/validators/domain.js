@@ -702,6 +702,12 @@ const listQueries = {
   orders: listQueryWithStatus('supplier_order_status'),
   // processor_batches.status
   batches: listQueryWithStatus('processor_batch_status'),
+  // partner_messages.status
+  messages: listQueryWithStatus('partner_message_status').keys({
+    farmerId: Joi.string().uuid().empty('').optional(),
+    lpoId: Joi.string().uuid().empty('').optional(),
+    orderId: Joi.string().uuid().empty('').optional(),
+  }),
   // processor_lpos.status
   lpos: listQueryWithStatus('processor_lpo_status').keys({
     crop: Joi.string().max(80).empty('').optional(),
@@ -1077,6 +1083,25 @@ const createIntake = Joi.object({
   notes: Joi.string().max(2000).allow('', null).optional(),
 }).concat(oneSubject);
 
+const createPartnerMessage = Joi.object({
+  ...subjectKeys,
+  body: Joi.string().trim().min(2).max(2000).required(),
+  // Optional context. Either, neither, not both — a message is about one
+  // thing or about nothing in particular.
+  lpoId: Joi.string().uuid().optional(),
+  orderId: Joi.string().uuid().optional(),
+})
+  .concat(oneSubject)
+  .nand('lpoId', 'orderId');
+
+const deliverPartnerMessage = Joi.object({
+  note: Joi.string().max(1000).allow('', null).optional(),
+});
+
+const agentInboxQuery = listQuery.keys({
+  all: Joi.boolean().empty('').optional(),
+});
+
 const createLpo = Joi.object({
   ...subjectKeys,
   crop: Joi.string().max(80).required(),
@@ -1213,6 +1238,9 @@ module.exports = {
   updateOrderPayment,
   createIntake,
   intakeListQuery,
+  createPartnerMessage,
+  deliverPartnerMessage,
+  agentInboxQuery,
   createLpo,
   updateLpo,
   setLpoStatus,

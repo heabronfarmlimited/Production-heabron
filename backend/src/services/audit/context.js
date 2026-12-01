@@ -129,12 +129,78 @@ function deviceFrom(userAgent) {
 /** Everything an audit row needs about the request, in one call. */
 function requestContext(req) {
   const userAgent = req?.headers?.['user-agent'] || null;
+  const edge = approximateLocation(req);
+  // A location already resolved for this request wins: `resolveLocation`
+  // may have filled in a city the headers did not carry, and two writes in
+  // the same request must not disagree about where it came from.
+  const resolved = req?._resolvedLocation || null;
+  const location = resolved || {
+    ...edge,
+    locationSource: edge.city || edge.region || edge.country ? 'edge' : null,
+  };
   return {
     ipAddress: clientIp(req),
     userAgent,
-    ...approximateLocation(req),
+    ...location,
     ...deviceFrom(userAgent),
   };
 }
 
-module.exports = { clientIp, approximateLocation, deviceFrom, requestContext };
+/**
+ * The location for this request, looking one step further than the headers.
+ *
+ * Async, and therefore separate from `requestContext`, which stays
+ * synchronous because seventy-odd call sites use it and none of them
+ * should start awaiting a third party.
+ *
+ * Called once per sign-in, before the audit writes. The result is cached on
+ * the request, so the two rows a login produces — one in the action log,
+ * one in the sign-in log — carry the same city and the same source.
+ *
+ * The edge answer is preferred whenever it includes a city. A country on
+ * its own is not enough: "NG" on every row cannot distinguish a Lagos
+ * account signing in from Abuja, which is the question being asked.
+ */
+async function computeLocation(req) {
+  const edge = approximateLocation(req);
+  const fromEdge = {
+    ...edge,
+    locationSource: edge.city || edge.region || edge.country ? 'edge' : null,
+  };
+  if (edge.city) return fromEdge;
+
+  const { lookupIp } = require('./geoip');
+  const found = await lookupIp(clientIp(req));
+  // Taken whole rather than merged with the edge country: a city from one
+  // source sitting beside a country from another can contradict itself,
+  // and an audit row that contradicts itself is worse than a sparse one.
+  if (found && (found.city || found.region)) {
+    return { ...found, locationSource: 'geoip' };
+  }
+  return fromEdge;
+}
+
+function resolveLocation(req) {
+  if (!req) {
+    return Promise.resolve({ city: null, region: null, country: null, locationSource: null });
+  }
+  if (req._resolvedLocation) return Promise.resolve(req._resolvedLocation);
+  // The in-flight promise is stashed synchronously, before anything is
+  // awaited. Two writers racing on the same request then share one lookup
+  // and cannot assign conflicting answers over each other.
+  if (!req._resolvingLocation) {
+    req._resolvingLocation = computeLocation(req).then((result) => {
+      req._resolvedLocation = result;
+      return result;
+    });
+  }
+  return req._resolvingLocation;
+}
+
+module.exports = {
+  clientIp,
+  approximateLocation,
+  deviceFrom,
+  requestContext,
+  resolveLocation,
+};

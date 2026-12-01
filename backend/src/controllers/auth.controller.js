@@ -9,6 +9,7 @@ const email = require('../services/email');
 const { logActivity } = require('../utils/activity');
 const logger = require('../utils/logger');
 const { recordAuthEvent } = require('../services/audit');
+const { resolveLocation } = require('../services/audit/context');
 const { ADMIN_ROLES } = require('../middleware/auth');
 
 
@@ -488,6 +489,11 @@ async function finishLogin(req, res, sb, userId) {
       : null;
   }
 
+  // The action log is written before the sign-in log, so the location is
+  // resolved here rather than being left to `recordAuthEvent` below — a
+  // login that shows a city on one screen and nothing on the other is the
+  // bug this was meant to fix.
+  await resolveLocation(req);
   await logActivity({ actor: { userId, role: roleRow?.role }, action: 'login', entityType: 'user', entityId: userId, req });
 
   // Awaited, not fired and forgotten: this runs on Vercel, where the lambda
@@ -612,6 +618,7 @@ async function refresh(req, res) {
 // LOGOUT (best-effort, stateless JWT)
 // ============================================================================
 async function logout(req, res) {
+  await resolveLocation(req);
   await logActivity({ actor: { userId: req.user?.userId, role: req.user?.role }, action: 'logout', entityType: 'user', entityId: req.user?.userId, req });
   await recordAuthEvent({
     event: 'logout',

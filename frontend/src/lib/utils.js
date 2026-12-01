@@ -84,6 +84,13 @@ export function humanize(s) {
       .replace(/[._]+/g, ' ')
       .trim()
       .replace(/^\w/, (c) => c.toUpperCase())
+      // The audit log is full of these — "nin_revealed", "bvn_updated",
+      // "lpo_sent" — and sentence-casing turns an identity document into
+      // "Nin", which reads as somebody's name on the one screen where an
+      // administrator is deciding whether a record was handled properly.
+      .replace(/\b(nin|bvn|lga|lpo|gps|id|otp|kyc|sms|api|url|csv|pdf)\b/gi, (m) =>
+        m.toUpperCase()
+      )
   );
 }
 

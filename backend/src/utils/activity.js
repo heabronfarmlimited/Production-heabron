@@ -67,7 +67,16 @@ async function logActivity({
       city: ctx.city || null,
       region: ctx.region || null,
       country: ctx.country || null,
+      // 'edge' from the host's own header, 'geoip' from a lookup against
+      // the stored address. A reviewer comparing two sign-ins needs to know
+      // which, because they are not equally reliable.
+      location_source: ctx.locationSource || null,
       device_type: ctx.deviceType || null,
+      // The sign-in log has carried these since 018; the action log did
+      // not, so the same device read as "desktop" on one screen and
+      // "Windows · Chrome 131" on the other.
+      os: ctx.os || null,
+      client: ctx.client || null,
     });
 
     if (error) {

@@ -759,22 +759,79 @@ function YieldTab({ productions = [] }) {
   return (
     <div className="grid md:grid-cols-2 gap-6">
       <div>
-        <p className="text-xs uppercase text-smoke mb-3">Actual yield per season</p>
-        <div className="space-y-3">
-          {productions.map((p) => {
-            const kg = Number(p.actual_yield_tonnes || 0) * TONNE_KG;
-            return (
-              <div key={p.id}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="font-medium">{p.season || formatDate(p.expected_harvest_date)}</span>
-                  <span className="tabular text-smoke">{p.actual_yield_tonnes != null ? `${formatNumber(kg)} kg` : 'pending'}</span>
-                </div>
-                <div className="h-2.5 bg-bone rounded-full overflow-hidden">
-                  <div className="h-full bg-forest-500" style={{ width: `${Math.max(0, Math.min(100, (kg / maxKg) * 100))}%` }} />
-                </div>
-              </div>
-            );
-          })}
+        {/*
+          ONE ROW PER SEASON, WITH WHAT WAS GROWN AND ON HOW MUCH LAND.
+
+          This was a list of bars: season name and yield, and nothing else.
+          Crop, farm size and verification appeared only for the newest
+          season, in the panel on the right — so a reviewer asking the
+          obvious question of a credit file, "what has this farmer grown
+          over the last three years and did it check out", could see the
+          tonnage move but not what the tonnage was, on how much land, or
+          whether anybody had confirmed it.
+
+          The bar is kept as a column: the shape of the record is worth
+          seeing at a glance, and it costs one cell.
+        */}
+        <p className="text-xs uppercase text-smoke mb-3">Season by season</p>
+        <div className="-mx-1 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-whisper/60 text-left text-xs uppercase text-smoke">
+                <th className="py-2 pr-3 font-medium">Season</th>
+                <th className="py-2 pr-3 font-medium">Crop</th>
+                <th className="py-2 pr-3 text-right font-medium">Land</th>
+                <th className="py-2 pr-3 text-right font-medium">Yield</th>
+                <th className="py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {productions.map((p) => {
+                const kg = Number(p.actual_yield_tonnes || 0) * TONNE_KG;
+                const acres = Number(p.farm_size_acres);
+                return (
+                  <tr key={p.id} className="border-b border-whisper/40 align-top last:border-0">
+                    <td className="py-2.5 pr-3">
+                      <p className="font-medium text-ink">
+                        {p.season || formatDate(p.expected_harvest_date) || '—'}
+                      </p>
+                      {/* The bar the old view was made of, kept as a sense
+                          of scale against the farmer's own best season. */}
+                      {p.actual_yield_tonnes != null && (
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-bone">
+                          <div
+                            className="h-full bg-forest-500"
+                            style={{ width: `${Math.max(2, Math.min(100, (kg / maxKg) * 100))}%` }}
+                          />
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">{cap(p.crop) || '—'}</td>
+                    <td className="py-2.5 pr-3 text-right tabular">
+                      {/* `> 0`, not `!= null`: a season recorded with no
+                          land is not a season farmed on no land. */}
+                      {acres > 0 ? `${formatScore(acres, 2)} ac` : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right tabular">
+                      {p.actual_yield_tonnes != null ? (
+                        <>
+                          <span className="font-medium text-ink">{formatNumber(kg)} kg</span>
+                          {p.yield_achievement_rate != null && (
+                            <span className="block text-meta text-smoke">
+                              {Math.round(Number(p.yield_achievement_rate) * 100)}% of expected
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-slate-400">Not harvested</span>
+                      )}
+                    </td>
+                    <td className="py-2.5"><StatusPill status={p.verification_status} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
         <div className="mt-4 rounded-xl bg-bone/70 p-3 text-sm space-y-1">
           <KV label="Seasons reported" value={withYield.length} />

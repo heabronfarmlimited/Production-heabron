@@ -25,7 +25,7 @@
 
 const { supabaseAdmin } = require('../../config/supabase');
 const logger = require('../../utils/logger');
-const { requestContext } = require('./context');
+const { requestContext, resolveLocation } = require('./context');
 
 /**
  * Writes one authentication event.
@@ -46,6 +46,10 @@ async function recordAuthEvent({
 }) {
   try {
     const sb = supabaseAdmin();
+    // Resolved before the context is read so that a host which forwards no
+    // city still produces a located row. Cached on the request, so the
+    // action-log row written by the same sign-in agrees with this one.
+    await resolveLocation(req);
     const ctx = requestContext(req);
 
     const { error } = await sb.from('auth_events').insert({
@@ -67,6 +71,7 @@ async function recordAuthEvent({
       city: ctx.city,
       region: ctx.region,
       country: ctx.country,
+      location_source: ctx.locationSource || null,
       device_type: ctx.deviceType,
       os: ctx.os,
       client: ctx.client,

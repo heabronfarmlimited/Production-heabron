@@ -110,6 +110,46 @@ function pct(value, total) {
   return share > 0 && share < 0.5 ? '<1%' : `${Math.round(share)}%`;
 }
 
+/**
+ * WHAT THE PARTNERS HAVE DONE, IN ONE PLACE.
+ *
+ * Each of the four partner types has its own dashboard, and an admin could
+ * reach any one of them — but answering "how many of our farmers are
+ * insured, and what has been aggregated" meant opening four portals and
+ * adding up by hand. These are the same figures those dashboards show,
+ * computed from the same status rules, read once.
+ *
+ * Figures are grouped by book rather than laid out as twelve equal cards:
+ * premium belongs next to the farmers it covers, not next to tonnage.
+ */
+function BookFigure({ label, value, sub }) {
+  return (
+    <div>
+      <dt className="text-meta text-slate-600">{label}</dt>
+      <dd className="mt-0.5 text-lead font-semibold tabular text-ink">{value}</dd>
+      {sub && <dd className="text-meta text-slate-500">{sub}</dd>}
+    </div>
+  );
+}
+
+function PartnerBook({ title, count, countNoun, figures }) {
+  return (
+    <div className="card card-pad flex flex-col">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-base font-semibold text-ink">{title}</h3>
+        <span className="text-meta text-slate-500">
+          {count === 0 ? `No ${countNoun}` : `${formatNumber(count)} ${countNoun}${count === 1 ? '' : 's'}`}
+        </span>
+      </div>
+      <dl className="mt-3 grid content-start gap-3">
+        {figures.map((f) => (
+          <BookFigure key={f.label} {...f} />
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const { data, isLoading, isError, error } = useQuery({
@@ -130,6 +170,20 @@ export default function AdminDashboardPage() {
     .map(([status, count]) => ({ status, count: Number(count) || 0 }))
     .filter((d) => d.count > 0);
   const financingMax = Math.max(1, ...financing.map((d) => d.count));
+
+  // Null until the roll-up succeeds: a partner book of all zeroes would read
+  // as "no partner has done anything", which is a different claim from "we
+  // could not read it".
+  const partners = data?.partnerTotals || null;
+  const byType = partners?.organisations?.byType || {};
+  const orgTotal = partners?.organisations?.total ?? 0;
+  const ins = partners?.insurance || {};
+  const sup = partners?.supply || {};
+  const off = partners?.offtake || {};
+  const financingTotal = Object.values(data?.financing || {}).reduce(
+    (sum, n) => sum + (Number(n) || 0),
+    0
+  );
 
   const demographics = data?.demographics || null;
   const waiting = QUEUES.map((q) => ({ ...q, count: Number(data?.actionRequired?.[q.key]) || 0 })).filter(
@@ -218,6 +272,140 @@ export default function AdminDashboardPage() {
             </>
           )}
       </div>
+
+      {/* 2b. What the partners have done. */}
+      {partners && (
+        <section className="mb-6" aria-label="Partner totals">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="section-title">Partner book</h2>
+            {orgTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/admin/partners')}
+                className="text-meta font-medium text-forest-700 hover:text-forest-900 hover:underline"
+              >
+                {formatNumber(partners.organisations?.active ?? 0)} of {formatNumber(orgTotal)} active
+              </button>
+            )}
+          </div>
+          {partners.truncated && (
+            <p className="mt-2 text-meta text-slate-600">
+              At least — these totals read the most recent{' '}
+              {formatNumber(partners.cap)} records per book.
+            </p>
+          )}
+          {orgTotal === 0 ? (
+            <Card className="mt-3">
+              <p className="text-base text-ink">No partner organisation has been onboarded yet.</p>
+              <p className="mt-1 text-base text-slate-600">
+                Insurance, lending, input supply and offtake totals appear here once a partner
+                starts writing business.
+              </p>
+            </Card>
+          ) : (
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <PartnerBook
+              title="Insurance"
+              count={byType.insurance || 0}
+              countNoun="insurer"
+              figures={[
+                {
+                  label: 'Farmers covered',
+                  value: formatNumber(ins.farmersCovered ?? 0),
+                  sub:
+                    ins.cooperativesCovered > 0
+                      ? `+ ${formatNumber(ins.cooperativesCovered)} cooperative-level ${
+                          ins.cooperativesCovered === 1 ? 'policy' : 'policies'
+                        }`
+                      : null,
+                },
+                {
+                  label: 'Premium collected',
+                  value: formatNaira(ins.premiumCollected ?? 0),
+                  sub: `${formatNumber(ins.activePolicies ?? 0)} active ${
+                    ins.activePolicies === 1 ? 'policy' : 'policies'
+                  }`,
+                },
+                {
+                  label: 'Claims paid',
+                  value: formatNaira(ins.claimsPaid ?? 0),
+                  // Null, not 0%, when no premium has been written: a loss
+                  // ratio off zero premium is not a ratio.
+                  sub:
+                    ins.lossRatio === null || ins.lossRatio === undefined
+                      ? `${formatNumber(ins.claimsPaidCount ?? 0)} paid`
+                      : `${ins.lossRatio}% loss ratio`,
+                },
+              ]}
+            />
+
+            <PartnerBook
+              title="Financial partners"
+              count={byType.financial_institution || 0}
+              countNoun="lender"
+              figures={[
+                {
+                  label: 'Loan value in flight',
+                  value: formatNaira(money.loanValueInFlight ?? 0),
+                  sub: `${formatNumber(financingTotal)} ${
+                    financingTotal === 1 ? 'request' : 'requests'
+                  } on the book`,
+                },
+                {
+                  label: 'Repaid',
+                  value: formatNaira(money.totalRepaid ?? 0),
+                },
+                {
+                  label: 'Disbursed to agents',
+                  value: formatNaira(money.actualDisbursedToAgents ?? 0),
+                  sub: 'Cash actually transferred',
+                },
+              ]}
+            />
+
+            <PartnerBook
+              title="Input supply"
+              count={byType.supplier || 0}
+              countNoun="supplier"
+              figures={[
+                {
+                  label: 'Inputs ordered',
+                  value: formatNaira(sup.salesValue ?? 0),
+                  sub: `${formatNumber(sup.orders ?? 0)} ${
+                    sup.orders === 1 ? 'order' : 'orders'
+                  }`,
+                },
+                {
+                  label: 'Farmers buying',
+                  value: formatNumber(sup.farmersBuying ?? 0),
+                },
+              ]}
+            />
+
+            <PartnerBook
+              title="Aggregators"
+              count={byType.processor || 0}
+              countNoun="offtaker"
+              figures={[
+                {
+                  label: 'Crop aggregated',
+                  value: `${formatNumber(off.tonnes ?? 0)} t`,
+                  sub: 'Net weight taken in',
+                },
+                {
+                  label: 'Paid to farmers',
+                  value: formatNaira(off.valuePaid ?? 0),
+                },
+                {
+                  label: 'Farmers supplying',
+                  value: formatNumber(off.farmersSupplying ?? 0),
+                },
+              ]}
+            />
+          </div>
+          )}
+        </section>
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         {/* 3. Who the cooperatives are. */}

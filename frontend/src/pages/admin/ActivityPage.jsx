@@ -115,8 +115,15 @@ function ActionLog() {
     {
       key: 'where',
       label: 'From',
-      width: 170,
-      render: (r) => [r.city, r.country].filter(Boolean).join(', ') || '—',
+      width: 200,
+      render: (r) => (
+        <div className="min-w-0">
+          <p className="truncate text-ink">{placeLabel(r) || 'Unknown'}</p>
+          <p className="truncate text-meta text-slate-500">
+            {deviceLabel(r) || r.ip_address || ''}
+          </p>
+        </div>
+      ),
     },
   ];
 
@@ -197,6 +204,39 @@ function ActionLog() {
  * keeping. "Farmer updated" answers nothing; "farm size 2.5 → 11.0 acres,
  * reason: GPS remap" answers the question that was asked.
  */
+/**
+ * How a row describes the machine it came from.
+ *
+ * "desktop" on its own does not help a fraud review. "Desktop · Windows ·
+ * Chrome 131" is a fingerprint coarse enough to be stable across a
+ * session and specific enough that a sign-in from a different one stands
+ * out. Rows written before migration 023 have only the device class, so
+ * the parts that are missing are dropped rather than printed as blanks.
+ */
+function deviceLabel(r) {
+  const parts = [
+    r?.device_type ? humanize(r.device_type) : null,
+    r?.os || null,
+    r?.client || null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' \u00b7 ') : null;
+}
+
+/**
+ * Where it came from, and how confident that is.
+ *
+ * A blank here used to mean three different things: the host did not say,
+ * the row predates location being recorded, or nobody looked. An admin
+ * tracing a Lagos account that signed in from Abuja needs to tell a
+ * host-reported city from one resolved out of an IP address, so the source
+ * is shown next to it rather than left implicit.
+ */
+function placeLabel(r) {
+  const place = [r?.city, r?.region, r?.country].filter(Boolean).join(', ');
+  if (!place) return null;
+  return r?.location_source === 'geoip' ? `${place} (from IP)` : place;
+}
+
 function EntryDialog({ entry, onClose }) {
   const before = entry.before_values || {};
   const after = entry.after_values || {};
@@ -209,11 +249,9 @@ function EntryDialog({ entry, onClose }) {
         <Pair label="Who" value={entry.actor?.name || 'Unknown'} />
         <Pair label="Their ID" value={entry.actor?.publicId} mono />
         <Pair label="Role" value={entry.actor?.role ? humanize(entry.actor.role) : null} />
-        <Pair
-          label="From"
-          value={[entry.city, entry.region, entry.country].filter(Boolean).join(', ')}
-        />
-        <Pair label="Device" value={entry.device_type ? humanize(entry.device_type) : null} />
+        <Pair label="From" value={placeLabel(entry)} />
+        <Pair label="IP address" value={entry.ip_address} mono />
+        <Pair label="Device" value={deviceLabel(entry)} />
         <Pair label="Acted on" value={entry.entity_type ? humanize(entry.entity_type) : null} />
         <Pair label="Record" value={entry.entity_id} mono />
       </dl>
@@ -330,13 +368,9 @@ function SignInLog() {
       width: 190,
       render: (r) => (
         <div className="min-w-0">
-          <p className="truncate text-slate-700">
-            {[r.city, r.country].filter(Boolean).join(', ') || 'Unknown'}
-          </p>
-          <p className="truncate text-meta text-slate-500">
-            {[r.device_type ? humanize(r.device_type) : null, r.ip_address]
-              .filter(Boolean)
-              .join(' · ')}
+          <p className="truncate text-slate-700">{placeLabel(r) || 'Unknown'}</p>
+          <p className="truncate text-meta text-slate-500" title={r.ip_address || ''}>
+            {[deviceLabel(r), r.ip_address].filter(Boolean).join(' \u00b7 ')}
           </p>
         </div>
       ),
@@ -516,7 +550,8 @@ function PersonHistory() {
                 sub={(e) =>
                   [
                     e.succeeded ? null : 'failed',
-                    [e.city, e.country].filter(Boolean).join(', ') || null,
+                    placeLabel(e),
+                    deviceLabel(e),
                     ...(e.flags || []).map((f) => f.detail),
                   ]
                     .filter(Boolean)

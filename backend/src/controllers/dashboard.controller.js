@@ -163,6 +163,152 @@ async function farmerDemographics(sb) {
   };
 }
 
+/**
+ * WHAT THE PARTNERS ARE DOING, ACROSS ALL OF THEM, FOR HEABRON.
+ *
+ * An admin could open one insurer and see their book, or one supplier and
+ * see theirs, but nowhere on the platform answered the questions Heabron
+ * actually asks: how many of our farmers are insured, what premium has
+ * been written through us, how many tonnes have been aggregated, how much
+ * input has been sold. Those are the numbers that go in a funder report,
+ * and they were being assembled by hand from four screens.
+ *
+ * ONE QUERY PER TABLE, COUNTED IN THE DATABASE WHERE IT CAN BE
+ *
+ * `head: true` with `count: 'exact'` returns a count and no rows, which is
+ * what the counts here want. The sums cannot be done that way over
+ * PostgREST, so those rows are read — scoped to the statuses that count,
+ * and capped. The cap is the honest weakness of this card and is why
+ * `truncated` is returned: a figure built from the first N rows that
+ * silently stops moving is the exact fault this dashboard's money totals
+ * had once before.
+ *
+ * STATUS RULES MATCH THE PARTNER-FACING DASHBOARDS
+ *
+ * Premium is `active` and `expired` policies; a sale is a supplier order
+ * that is not a draft and not cancelled. If these drifted from the
+ * partners' own screens, an insurer and Heabron would quote different
+ * premium at each other, which is worse than either figure being absent.
+ */
+const PARTNER_ROLLUP_CAP = 20000;
+
+async function partnerRollup(sb) {
+  const cap = PARTNER_ROLLUP_CAP;
+
+  const [policies, claims, orders, intake, partners] = await Promise.all([
+    sb.from('insurance_policies').select('farmer_id, cooperative_id, premium, status').limit(cap),
+    sb.from('insurance_claims').select('status, claimed_amount, assessed_amount').limit(cap),
+    sb.from('supplier_orders').select('farmer_id, status, total_amount').limit(cap),
+    sb.from('processor_intake').select('farmer_id, net_weight_kg, amount').limit(cap),
+    sb.from('partners').select('org_type, status').limit(cap),
+  ]);
+
+  for (const res of [policies, claims, orders, intake, partners]) {
+    // A card that is missing is better than a card that is wrong, and this
+    // one is allowed to be missing: the rest of the dashboard still loads.
+    if (res.error) return null;
+  }
+
+  const num = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  // --- insurance ---------------------------------------------------------
+  const EARNED = new Set(['active', 'expired']);
+  const insuredFarmers = new Set();
+  // A policy may be written over a whole cooperative instead of one farmer,
+  // and those members are insured too. Counting only farmer_id would have
+  // reported a group insurer as covering nobody, so both are returned and
+  // the card shows them side by side rather than adding them together.
+  const insuredCooperatives = new Set();
+  let premium = 0;
+  let activePolicies = 0;
+  for (const p of policies.data || []) {
+    const inForce = p.status !== 'quoted';
+    if (inForce && p.farmer_id) insuredFarmers.add(p.farmer_id);
+    if (inForce && p.cooperative_id) insuredCooperatives.add(p.cooperative_id);
+    if (EARNED.has(p.status)) premium += num(p.premium);
+    if (p.status === 'active') activePolicies += 1;
+  }
+  let claimsPaid = 0;
+  let claimsPaidCount = 0;
+  for (const c of claims.data || []) {
+    if (c.status !== 'paid') continue;
+    claimsPaidCount += 1;
+    claimsPaid += c.assessed_amount === null || c.assessed_amount === undefined
+      ? num(c.claimed_amount)
+      : num(c.assessed_amount);
+  }
+
+  // --- input supply ------------------------------------------------------
+  const SOLD = new Set(['placed', 'confirmed', 'dispatched', 'failed_delivery', 'delivered']);
+  const buyingFarmers = new Set();
+  let salesValue = 0;
+  let orderCount = 0;
+  for (const o of orders.data || []) {
+    if (!SOLD.has(o.status)) continue;
+    orderCount += 1;
+    salesValue += num(o.total_amount);
+    if (o.farmer_id) buyingFarmers.add(o.farmer_id);
+  }
+
+  // --- offtake -----------------------------------------------------------
+  const supplyingFarmers = new Set();
+  let offtakeKg = 0;
+  let offtakeValue = 0;
+  for (const r of intake.data || []) {
+    offtakeKg += num(r.net_weight_kg);
+    offtakeValue += num(r.amount);
+    if (r.farmer_id) supplyingFarmers.add(r.farmer_id);
+  }
+
+  // --- who the partners are ---------------------------------------------
+  // org_type was added in migration 014, so organisations onboarded before it
+  // can still be null. They are counted as unassigned rather than dropped —
+  // four type counts that do not add up to the total is the kind of silent
+  // gap this card exists to close.
+  const byType = { financial_institution: 0, insurance: 0, supplier: 0, processor: 0, unassigned: 0 };
+  let activePartners = 0;
+  for (const p of partners.data || []) {
+    if (byType[p.org_type] === undefined) byType.unassigned += 1;
+    else byType[p.org_type] += 1;
+    // user_status is pending/active/suspended/rejected — there is no
+    // 'approved'. Asking for one would have counted zero live partners.
+    if (p.status === 'active') activePartners += 1;
+  }
+
+  const hitCap = [policies, claims, orders, intake].some((r) => (r.data || []).length >= cap);
+
+  return {
+    organisations: { byType, active: activePartners, total: (partners.data || []).length },
+    insurance: {
+      farmersCovered: insuredFarmers.size,
+      cooperativesCovered: insuredCooperatives.size,
+      activePolicies,
+      premiumCollected: Math.round(premium * 100) / 100,
+      claimsPaid: Math.round(claimsPaid * 100) / 100,
+      claimsPaidCount,
+      // Null, not zero, with no premium: see the partner dashboard.
+      lossRatio: premium > 0 ? Math.round((claimsPaid / premium) * 1000) / 10 : null,
+    },
+    supply: {
+      farmersBuying: buyingFarmers.size,
+      orders: orderCount,
+      salesValue: Math.round(salesValue * 100) / 100,
+    },
+    offtake: {
+      farmersSupplying: supplyingFarmers.size,
+      tonnes: Math.round((offtakeKg / 1000) * 100) / 100,
+      valuePaid: Math.round(offtakeValue * 100) / 100,
+    },
+    // True when a table hit the cap, so the page can say the figures are a
+    // floor rather than presenting a short count as the whole truth.
+    truncated: hitCap,
+    cap,
+  };
+}
+
 async function adminDashboard(req, res) {
   const sb = supabaseAdmin();
 
@@ -234,7 +380,12 @@ async function adminDashboard(req, res) {
   const actualDisbursedToAgents = disbursedSum.total;
   const totalRepaid = repaidSum.total;
 
+  // Partner-wide totals. Awaited separately so a failure here cannot take
+  // the rest of the dashboard down with it.
+  const partnerTotals = await partnerRollup(sb).catch(() => null);
+
   return ok(res, {
+    partnerTotals,
     totals: {
       farmers: farmers.count || 0,
       cooperatives: cooperatives.count || 0,
@@ -1627,6 +1778,7 @@ module.exports = {
   insurancePartnerDashboard,
   supplierPartnerDashboard,
   processorPartnerDashboard,
+  partnerRollup,
   seasonOf,
   YOUTH_MIN_AGE,
   YOUTH_MAX_AGE,

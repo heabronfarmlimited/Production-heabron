@@ -4,12 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, MetricCard, Skeleton } from '@/components/ui/Card';
+import { Card, Code, MetricCard, Skeleton } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { orgRoleCan } from '@/lib/brand';
 import { LineChart, Line, ResponsiveContainer, XAxis, YAxis, Tooltip } from 'recharts';
 
-import { formatDate, formatNaira, formatNumber, formatScore, humanize } from '@/lib/utils';
+import { asRows, formatDate, formatNaira, formatNumber, formatScore, humanize } from '@/lib/utils';
 
 /**
  * What a partner organisation opens first.
@@ -694,6 +694,12 @@ function ProcessorBook({ data, isLoading, navigate, totals }) {
   const harvest = data?.harvest || {};
   const charts = data?.charts || {};
 
+  const orders = data?.orders || {};
+  const tables = data?.tables || {};
+  const lpoRows = asRows(tables.lpos);
+  const paymentRows = asRows(tables.payments);
+  const collectionRows = asRows(tables.collections);
+
   const overdueTonnes = Number(harvest.overdueTonnes || 0);
   const forecast = Array.isArray(harvest.forecast) ? harvest.forecast : [];
   const qualityTrend = (Array.isArray(charts.qualityTrend) ? charts.qualityTrend : []).map((p) => ({
@@ -920,12 +926,163 @@ function ProcessorBook({ data, isLoading, navigate, totals }) {
         </Card>
       </div>
 
+      {/*
+        The order book, and the three records that read off it. The review
+        asked for four tables; the fourth — harvest ready — is the forecast
+        card above, which is the same question asked forward in time.
+      */}
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-2">
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Open purchase orders</h2>
+            <Button variant="ghost" onClick={() => navigate('/partner/lpos')}>
+              All orders
+            </Button>
+          </div>
+          <p className="mt-1 text-meta text-slate-500">
+            {orders.open > 0
+              ? `${formatNumber(orders.committedTonnes ?? 0)} t committed · ${formatNaira(
+                  orders.outstanding ?? 0
+                )} still owed`
+              : 'Nothing committed at the moment.'}
+          </p>
+          <MiniTable
+            rows={lpoRows}
+            empty="No open purchase order. Write one to commit to a quantity and a price."
+            head={['Order', 'Supplier', 'Ordered', 'In', 'Owed']}
+            row={(r) => [
+              <span key="n" className="whitespace-nowrap">
+                <Code value={r.lpoNo} />
+                <span className="ml-2 text-meta text-slate-500">{humanize(r.status || '')}</span>
+              </span>,
+              <span key="s" className="block min-w-0 truncate">
+                {r.supplier || 'Unknown'}
+                {r.crop && <span className="block text-meta text-slate-500">{humanize(r.crop)}</span>}
+              </span>,
+              <span key="q" className="whitespace-nowrap tabular">{formatNumber(r.quantityKg)} kg</span>,
+              <span key="c" className="whitespace-nowrap tabular">
+                {r.collectedKg > 0 ? `${formatNumber(r.collectedKg)} kg` : '—'}
+              </span>,
+              r.atRisk > 0 ? (
+                // An advance with nothing delivered against it. Called out,
+                // because it is the figure the next order decision rests on.
+                <span key="o" className="whitespace-nowrap tabular font-medium text-rust-700">
+                  {formatNaira(r.atRisk)} out
+                </span>
+              ) : (
+                <span key="o" className="whitespace-nowrap tabular">{formatNaira(r.outstanding)}</span>
+              ),
+            ]}
+            alignRight={[2, 3, 4]}
+          />
+        </Card>
+
+        <Card>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lead font-semibold text-ink">Payments and advances</h2>
+            <Button variant="ghost" onClick={() => navigate('/partner/lpos')}>
+              Record one
+            </Button>
+          </div>
+          <p className="mt-1 text-meta text-slate-500">
+            {Number(orders.atRisk) > 0
+              ? `${formatNaira(orders.atRisk)} advanced against crop that has not arrived.`
+              : 'No advance is outstanding against undelivered crop.'}
+          </p>
+          <MiniTable
+            rows={paymentRows}
+            empty="Nothing has been paid against an order yet."
+            head={['Payment', 'Supplier', 'Kind', 'Amount']}
+            row={(p) => [
+              <span key="n" className="whitespace-nowrap">
+                <Code value={p.paymentNo} />
+                {p.lpoNo && <span className="block text-meta text-slate-500">{p.lpoNo}</span>}
+              </span>,
+              <span key="s" className="block min-w-0 truncate">
+                {p.supplier || 'Unknown'}
+                <span className="block text-meta text-slate-500">{formatDate(p.paidAt)}</span>
+              </span>,
+              <span key="k" className={p.kind === 'advance' ? 'text-rust-700' : 'text-slate-700'}>
+                {humanize(p.kind || '')}
+              </span>,
+              <span key="a" className="whitespace-nowrap tabular">{formatNaira(p.amount)}</span>,
+            ]}
+            alignRight={[3]}
+          />
+        </Card>
+      </div>
+
+      <Card className="mt-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-lead font-semibold text-ink">Recent collections</h2>
+          <Button variant="ghost" onClick={() => navigate('/partner/intake')}>
+            Intake
+          </Button>
+        </div>
+        <p className="mt-1 text-meta text-slate-500">What came across the weighbridge, newest first.</p>
+        <MiniTable
+          rows={collectionRows}
+          empty="Nothing has been received yet."
+          head={['Supplier', 'Crop', 'When', 'Net', 'Value']}
+          row={(c) => [
+            <span key="s" className="block min-w-0 truncate">{c.supplier || 'Unknown'}</span>,
+            <span key="c">
+              {c.crop ? humanize(c.crop) : '—'}
+              {c.grade && <span className="text-meta text-slate-500"> · {c.grade}</span>}
+            </span>,
+            <span key="w" className="whitespace-nowrap text-slate-600">{formatDate(c.receivedAt)}</span>,
+            <span key="n" className="whitespace-nowrap tabular">{formatNumber(c.netKg)} kg</span>,
+            <span key="v" className="whitespace-nowrap tabular">{formatNaira(c.amount)}</span>,
+          ]}
+          alignRight={[3, 4]}
+        />
+      </Card>
+
       <p className="mt-4 text-meta text-slate-500">
         {formatNumber(totals.farmersVisible || 0)} farmers and{' '}
         {formatNumber(totals.cooperativesVisible || 0)} cooperatives have been released to your
         organisation.
       </p>
     </>
+  );
+}
+
+/**
+ * A short read-only table for a dashboard card.
+ *
+ * Shared by the three order-book tables rather than written out three
+ * times: they differ only in their columns, and three near-identical
+ * copies is how one of them quietly stops matching the others.
+ */
+function MiniTable({ rows, head, row, empty, alignRight = [] }) {
+  if (!rows?.length) {
+    return <p className="py-8 text-center text-base text-slate-500">{empty}</p>;
+  }
+  return (
+    <div className="-mx-1 mt-3 overflow-x-auto">
+      <table className="w-full text-base">
+        <thead>
+          <tr>
+            {head.map((h, i) => (
+              <th key={h} className={alignRight.includes(i) ? 't-head text-right' : 't-head'}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, ri) => (
+            <tr key={r.id || ri} className="t-row">
+              {row(r).map((cell, i) => (
+                <td key={i} className={alignRight.includes(i) ? 't-cell text-right' : 't-cell'}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

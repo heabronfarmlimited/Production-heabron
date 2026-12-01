@@ -1274,6 +1274,148 @@ async function processorPartnerDashboard(sb, partnerId, visible) {
 
   const months = [...new Set([...qualityByMonth.keys(), ...priceByMonth.keys()])].sort().slice(-12);
 
+  /*
+   * THE ORDER BOOK, AND THE THREE TABLES THAT READ OFF IT.
+   *
+   * Collections and payments both hang off an LPO, so one read of the
+   * order table answers three of the four tables this screen shows: what
+   * is committed, what is owed, and what has been advanced. The fourth —
+   * what has come in — is the intake already read above.
+   *
+   * Names are resolved once for every id on all three tables rather than
+   * per table, because the same farmer appears on an order, a collection
+   * and a payment, and three lookups of the same name is three round
+   * trips for one answer.
+   */
+  const [lpoRes, payRes] = await Promise.all([
+    sb
+      .from('processor_lpos')
+      .select('id, lpo_no, farmer_id, cooperative_id, crop, season, quantity_kg, price_per_kg, total_amount, status, expected_date, collected_kg, collected_value, amount_paid, advance_paid, created_at')
+      .eq('partner_id', partnerId)
+      .order('created_at', { ascending: false })
+      .limit(5000),
+    sb
+      .from('processor_payments')
+      .select('id, payment_no, lpo_id, kind, amount, paid_at, method')
+      .eq('partner_id', partnerId)
+      .order('paid_at', { ascending: false })
+      .limit(5000),
+  ]);
+  if (lpoRes.error) throw lpoRes.error;
+  if (payRes.error) throw payRes.error;
+
+  const lpoRows = lpoRes.data || [];
+  const payRows = payRes.data || [];
+  const lpoById = new Map(lpoRows.map((l) => [l.id, l]));
+
+  const SETTLED = new Set(['paid', 'cancelled']);
+  let committedKg = 0;
+  let committedValue = 0;
+  let owed = 0;
+  let atRisk = 0;
+  let openOrders = 0;
+  for (const l of lpoRows) {
+    if (SETTLED.has(l.status)) continue;
+    openOrders += 1;
+    committedKg += num(l.quantity_kg);
+    committedValue += num(l.total_amount);
+    const collected = num(l.collected_value);
+    // What is owed rests on what was actually collected once anything
+    // has been: paying the ordered value after a short delivery pays for
+    // crop that never arrived.
+    const payable = collected > 0 ? collected : num(l.total_amount);
+    owed += Math.max(0, payable - num(l.amount_paid));
+    // Money already out against crop that has not come in. The figure the
+    // whole advance-tracking exists to produce.
+    if (collected <= 0) atRisk += num(l.advance_paid);
+  }
+
+  // Names for every subject on the three tables, in one pass each.
+  //
+  // The union of the order subjects and the intake subjects, not just the
+  // orders'. Most deliveries arrive without an order — walk-ins, and
+  // everything recorded before the order book existed — and naming only
+  // the ones with an LPO would leave the collections table full of blanks
+  // on exactly the rows an aggregator reads most.
+  const nameFarmerIds = [
+    ...new Set([...lpoRows.map((l) => l.farmer_id), ...farmerIds].filter(Boolean)),
+  ];
+  const nameCoopIds = [
+    ...new Set([...lpoRows.map((l) => l.cooperative_id), ...coopIds].filter(Boolean)),
+  ];
+  const nameOf = new Map();
+  for (const group of chunk(nameFarmerIds)) {
+    if (!group.length) continue;
+    const res = await sb.from('farmers').select('id, full_name').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const f of res.data || []) nameOf.set(`farmer:${f.id}`, f.full_name);
+  }
+  for (const group of chunk(nameCoopIds)) {
+    if (!group.length) continue;
+    const res = await sb.from('cooperatives').select('id, name').in('id', group).limit(20000);
+    if (res.error) throw res.error;
+    for (const c of res.data || []) nameOf.set(`cooperative:${c.id}`, c.name);
+  }
+  const supplierName = (row) =>
+    (row.farmer_id && nameOf.get(`farmer:${row.farmer_id}`)) ||
+    (row.cooperative_id && nameOf.get(`cooperative:${row.cooperative_id}`)) ||
+    null;
+
+  const lpoTable = lpoRows
+    .filter((l) => !SETTLED.has(l.status))
+    .slice(0, 25)
+    .map((l) => {
+      const collected = num(l.collected_value);
+      const payable = collected > 0 ? collected : num(l.total_amount);
+      return {
+        id: l.id,
+        lpoNo: l.lpo_no,
+        supplier: supplierName(l),
+        crop: l.crop,
+        season: l.season,
+        status: l.status,
+        expectedDate: l.expected_date,
+        quantityKg: num(l.quantity_kg),
+        collectedKg: num(l.collected_kg),
+        value: num(l.total_amount),
+        outstanding: Math.round(Math.max(0, payable - num(l.amount_paid)) * 100) / 100,
+        atRisk: collected > 0 ? 0 : Math.round(num(l.advance_paid) * 100) / 100,
+      };
+    });
+
+  const paymentsTable = payRows.slice(0, 25).map((p) => {
+    const l = lpoById.get(p.lpo_id);
+    return {
+      id: p.id,
+      paymentNo: p.payment_no,
+      lpoNo: l?.lpo_no || null,
+      supplier: l ? supplierName(l) : null,
+      crop: l?.crop || null,
+      kind: p.kind,
+      amount: num(p.amount),
+      method: p.method,
+      paidAt: p.paid_at,
+    };
+  });
+
+  // What has come in, most recent first. Read from the intake already
+  // loaded rather than queried again.
+  const collectionsTable = [...rows]
+    .sort((a, b) => String(b.received_at).localeCompare(String(a.received_at)))
+    .slice(0, 25)
+    .map((r) => ({
+      id: r.id,
+      crop: r.crop,
+      grade: r.grade,
+      netKg: num(r.net_weight_kg),
+      amount: num(r.amount),
+      receivedAt: r.received_at,
+      supplier:
+        (r.farmer_id && nameOf.get(`farmer:${r.farmer_id}`)) ||
+        (r.cooperative_id && nameOf.get(`cooperative:${r.cooperative_id}`)) ||
+        null,
+    }));
+
   return {
     kind: 'processor',
     offtake: {
@@ -1306,6 +1448,20 @@ async function processorPartnerDashboard(sb, partnerId, visible) {
         .map((r) => ({ ...r, tonnes: Math.round(r.tonnes * 100) / 100 }))
         .sort((a, b) => b.tonnes - a.tonnes)
         .slice(0, 10),
+    },
+    orders: {
+      open: openOrders,
+      committedKg: Math.round(committedKg * 100) / 100,
+      committedTonnes: Math.round((committedKg / 1000) * 100) / 100,
+      committedValue: Math.round(committedValue * 100) / 100,
+      outstanding: Math.round(owed * 100) / 100,
+      // Advances against crop that has not arrived.
+      atRisk: Math.round(atRisk * 100) / 100,
+    },
+    tables: {
+      lpos: lpoTable,
+      collections: collectionsTable,
+      payments: paymentsTable,
     },
     charts: {
       byCrop: rank(byCrop, 8),

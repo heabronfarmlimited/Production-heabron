@@ -47,18 +47,28 @@ function loadController() {
 }
 const { processorPartnerDashboard } = loadController();
 
-const sbWith = ({ intake = [], farmers = [], cooperatives = [], productions = [] }) => ({
+const sbWith = ({
+  intake = [],
+  farmers = [],
+  cooperatives = [],
+  productions = [],
+  lpos = [],
+  payments = [],
+}) => ({
   from(table) {
     const rows = {
       processor_intake: intake,
       farmers,
       cooperatives,
       seasonal_productions: productions,
+      processor_lpos: lpos,
+      processor_payments: payments,
     }[table] || [];
     const builder = {
       select: () => builder,
       eq: () => builder,
       in: () => builder,
+      order: () => builder,
       limit: () => builder,
       then: (resolve, reject) => Promise.resolve({ data: rows, error: null }).then(resolve, reject),
     };
@@ -354,4 +364,146 @@ test('no farm locations leave the server', async () => {
 test('the response says which book it is', async () => {
   const out = await run({ intake: [] });
   assert.equal(out.kind, 'processor');
+});
+
+/* ────────────────────────────────── the order book and its tables */
+
+/**
+ * The four tables the aggregator's review asked for read off two
+ * records: the order, and what came in against it. Three rules decide
+ * whether the money columns are right.
+ *
+ * A settled order is not a commitment. Counting paid and cancelled
+ * orders into "committed" would show a book that only ever grows.
+ *
+ * What is owed rests on what actually arrived, once anything has. A
+ * farmer who delivers 950kg against a 1000kg order is owed for 950.
+ *
+ * An advance stops being at risk the moment crop arrives against it. It
+ * is still owed against, but it is no longer money out with nothing
+ * behind it, and conflating the two overstates the exposure that the
+ * next advance decision rests on.
+ */
+
+const anLpo = (over = {}) => ({
+  id: 'l1',
+  lpo_no: 'LPO-0001',
+  farmer_id: 'f-1',
+  cooperative_id: null,
+  crop: 'maize',
+  quantity_kg: 1000,
+  price_per_kg: 450,
+  total_amount: 450000,
+  status: 'accepted',
+  collected_kg: 0,
+  collected_value: 0,
+  amount_paid: 0,
+  advance_paid: 0,
+  created_at: '2026-10-01T00:00:00Z',
+  ...over,
+});
+
+test('a settled order is not counted as a live commitment', async () => {
+  const out = await run({
+    lpos: [
+      anLpo({ id: 'a', status: 'accepted' }),
+      anLpo({ id: 'b', lpo_no: 'LPO-0002', status: 'paid', collected_at: 'x' }),
+      anLpo({ id: 'c', lpo_no: 'LPO-0003', status: 'cancelled' }),
+    ],
+  });
+  assert.equal(out.orders.open, 1);
+  assert.equal(out.orders.committedValue, 450000);
+  assert.equal(out.tables.lpos.length, 1);
+});
+
+test('what is owed follows the collected value, not the ordered value', async () => {
+  const out = await run({
+    lpos: [anLpo({ collected_kg: 950, collected_value: 427500, amount_paid: 100000 })],
+  });
+  assert.equal(out.orders.outstanding, 327500);
+});
+
+test('before anything arrives, the ordered value is what is owed', async () => {
+  const out = await run({ lpos: [anLpo()] });
+  assert.equal(out.orders.outstanding, 450000);
+});
+
+test('an advance against crop that has not arrived is at risk', async () => {
+  const out = await run({
+    lpos: [anLpo({ amount_paid: 100000, advance_paid: 100000 })],
+  });
+  assert.equal(out.orders.atRisk, 100000);
+});
+
+test('an advance stops being at risk once the crop arrives', async () => {
+  const out = await run({
+    lpos: [
+      anLpo({ collected_kg: 950, collected_value: 427500, amount_paid: 100000, advance_paid: 100000 }),
+    ],
+  });
+  assert.equal(out.orders.atRisk, 0);
+  // Still owed against, though — the two are different questions.
+  assert.equal(out.orders.outstanding, 327500);
+});
+
+test('the order table names the supplier rather than printing an id', async () => {
+  const out = await run({
+    lpos: [anLpo()],
+    farmers: [{ id: 'f-1', full_name: 'Ada Nwosu', state: 'Kwara' }],
+  });
+  assert.equal(out.tables.lpos[0].supplier, 'Ada Nwosu');
+  assert.equal(out.tables.lpos[0].lpoNo, 'LPO-0001');
+});
+
+test('a cooperative order is named too, not left blank', async () => {
+  const out = await run({
+    lpos: [anLpo({ farmer_id: null, cooperative_id: 'c-1' })],
+    cooperatives: [{ id: 'c-1', name: 'Kwara Grain Union', state: 'Kwara' }],
+  });
+  assert.equal(out.tables.lpos[0].supplier, 'Kwara Grain Union');
+});
+
+test('the payments table carries the order it was against', async () => {
+  const out = await run({
+    lpos: [anLpo()],
+    farmers: [{ id: 'f-1', full_name: 'Ada Nwosu', state: 'Kwara' }],
+    payments: [
+      { id: 'p1', payment_no: 'PAY-0001', lpo_id: 'l1', kind: 'advance', amount: 100000, paid_at: '2026-10-02T00:00:00Z', method: 'transfer' },
+    ],
+  });
+  const [row] = out.tables.payments;
+  assert.equal(row.lpoNo, 'LPO-0001');
+  assert.equal(row.supplier, 'Ada Nwosu');
+  assert.equal(row.kind, 'advance');
+});
+
+test('a payment whose order is outside the page does not crash the table', async () => {
+  const out = await run({
+    payments: [
+      { id: 'p1', payment_no: 'PAY-0001', lpo_id: 'missing', kind: 'balance', amount: 5, paid_at: '2026-10-02T00:00:00Z' },
+    ],
+  });
+  assert.equal(out.tables.payments[0].lpoNo, null);
+  assert.equal(out.tables.payments[0].supplier, null);
+});
+
+test('the collections table is the most recent intake, newest first', async () => {
+  const out = await run({
+    intake: [
+      { id: 'i1', farmer_id: 'f-1', crop: 'maize', net_weight_kg: 100, gross_weight_kg: 100, amount: 45000, received_at: '2026-10-01T00:00:00Z' },
+      { id: 'i2', farmer_id: 'f-1', crop: 'maize', net_weight_kg: 200, gross_weight_kg: 200, amount: 90000, received_at: '2026-11-01T00:00:00Z' },
+    ],
+    farmers: [{ id: 'f-1', full_name: 'Ada Nwosu', state: 'Kwara' }],
+  });
+  assert.deepEqual(out.tables.collections.map((c) => c.id), ['i2', 'i1']);
+  assert.equal(out.tables.collections[0].supplier, 'Ada Nwosu');
+});
+
+test('an empty book returns empty tables, not nulls the page has to guard', async () => {
+  const out = await run({});
+  assert.deepEqual(out.tables.lpos, []);
+  assert.deepEqual(out.tables.collections, []);
+  assert.deepEqual(out.tables.payments, []);
+  assert.equal(out.orders.open, 0);
+  assert.equal(out.orders.atRisk, 0);
 });

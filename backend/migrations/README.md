@@ -27,29 +27,41 @@ prints `NOTICE ... already exists, skipping`.
 | `018_audit_trail.sql` | Names, locations and devices on the audit log | SQL Editor |
 | `019`–`020` | Record IDs; farmer demographics on the admin dashboard | SQL Editor |
 | `021_partner_modules.sql` | Insurance, input supply and offtake for partners | SQL Editor |
-| `022_supplier_payment_and_failed_delivery.sql` | Paid/unpaid on an order; failed delivery with a reason | **as a script — see below** |
+| `022_supplier_payment_and_failed_delivery.sql` | Paid/unpaid on an order; adds the `failed_delivery` status | SQL Editor — **then run 026** |
 | `023_login_location_source.sql` | Where a login came from, and how we know | SQL Editor |
 | `024_processor_lpo.sql` | Purchase orders, collections and payments for aggregators | SQL Editor |
-| `025_partner_messages.sql` | A partner reaching a farmer through their field agent | **as a script — see below** |
+| `025_partner_messages.sql` | A partner reaching a farmer through their field agent | SQL Editor |
+| `026_supplier_failed_delivery_rules.sql` | The constraint and index that use `failed_delivery` | SQL Editor — **after 022** |
 
-### The two that must not be wrapped in one transaction
+### Why 022 and 026 are two files
 
-`022` and `025` each add a value to an existing enum and then use it.
-PostgreSQL refuses to let a new enum label be USED in the transaction that
-added it — wrapped, they fail with `unsafe use of new value "..."`.
+PostgreSQL will not let a new enum label be **used** in the same transaction
+that added it. `022` adds `failed_delivery`; the CHECK constraint and the
+partial index that reference it live in `026`.
 
-Both files carry that warning at the top and are already split into parts
-with their own `BEGIN`/`COMMIT`. Run each one **whole, as a script**:
+Splitting one file into sections with their own `BEGIN`/`COMMIT` does **not**
+solve this in the Supabase SQL Editor: the editor runs a whole pasted file as
+one transaction and does not honour transaction control inside it. An earlier
+version of 022 tried exactly that and failed with:
 
-* **Supabase SQL Editor** — paste the whole file and Run. The editor executes
-  statements individually, which is what these need.
-* **psql** — `psql "$DATABASE_URL" -f migrations/025_partner_messages.sql`.
-  Do not add `--single-transaction`.
+```
+ERROR: 55P04: unsafe use of new value "failed_delivery" of enum type supplier_order_status
+HINT:  New enum values must be committed before they can be used.
+```
 
-Anything that wraps the file in one transaction — a migration runner that
-does so by default, or `BEGIN;` pasted around the lot — will fail on the
-part that uses the new label. That is the failure to expect, and splitting
-is the fix, not retrying.
+Two files run as two separate executions is the only thing that reliably
+creates the commit boundary. So: paste `022`, Run, then paste `026`, Run.
+Both are idempotent, so re-running either is safe.
+
+If `026` gives that error, `022` has not been run yet. Run it on its own
+first.
+
+`025` needs no split — adding a label inside a transaction is fine, and
+nothing in that file uses the one it adds. (It briefly had a partial index
+on `WHERE type = 'partner_message'`, which caused the same failure. That
+index served no query the app runs: notifications are only ever read by
+`(user_id, is_read)`, which `idx_notifications_user` has covered since
+migration 000. It was removed rather than worked around.)
 
 ## `legacy/`
 

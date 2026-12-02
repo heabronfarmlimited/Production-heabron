@@ -1,11 +1,17 @@
 -- 025 — a partner's message to a farmer, carried by the field agent
 --
--- RUN THIS FILE AS A SCRIPT. DO NOT WRAP IT IN ONE TRANSACTION.
+-- One file, one run. Nothing here uses the enum label it adds.
 --
--- Part 2 adds a label to an existing enum and Part 3 uses it. PostgreSQL
--- will not let a new enum label be USED in the transaction that added it,
--- which is how migration 022 failed the first time. The ALTER TYPE stands
--- alone between two committed blocks.
+-- An earlier draft ended with a partial index on
+-- `WHERE type = 'partner_message'`, which made this migration need a commit
+-- boundary in the middle of itself — and the Supabase SQL editor runs a
+-- pasted file as one transaction, so it could not be satisfied by splitting
+-- the file into parts. The index was speculative: nothing in the app
+-- filters notifications by type. Every notification query is by
+-- `(user_id, is_read)`, which `idx_notifications_user` has covered since
+-- migration 000. Adding an enum label is allowed inside a transaction;
+-- only USING it is not, so with that index gone this is an ordinary
+-- migration.
 --
 -- WHY THE MESSAGE DOES NOT GO TO THE FARMER
 --
@@ -31,9 +37,6 @@
 --
 -- Safe to re-run.
 
--- ===========================================================================
--- PART 1 — the table and its own enum (transactional)
--- ===========================================================================
 BEGIN;
 
 DO $$ BEGIN
@@ -104,12 +107,11 @@ CREATE INDEX IF NOT EXISTS idx_partner_messages_unrouted
 CREATE INDEX IF NOT EXISTS idx_partner_messages_farmer
   ON public.partner_messages(farmer_id) WHERE farmer_id IS NOT NULL;
 
-COMMIT;
-
--- ===========================================================================
--- PART 2 — the notification label, alone and uncommitted-with-nothing-else
--- ===========================================================================
--- A bare DO block auto-commits. Nothing below may use this label.
+-- The notification an agent gets when a partner needs to reach a farmer.
+--
+-- Guarded because ALTER TYPE ... ADD VALUE cannot be undone and must not
+-- run twice. Adding a label inside a transaction is fine; nothing in this
+-- file reads or writes it, which is what keeps this to a single run.
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -120,16 +122,5 @@ BEGIN
     ALTER TYPE public.notification_type ADD VALUE 'partner_message';
   END IF;
 END$$;
-
--- ===========================================================================
--- PART 3 — anything that uses the new label (transactional)
--- ===========================================================================
-BEGIN;
-
--- The agent's unread count comes off this. Partial, because a read
--- notification is never the answer to "what is waiting for me".
-CREATE INDEX IF NOT EXISTS idx_notifications_partner_message
-  ON public.notifications(user_id, created_at DESC)
-  WHERE type = 'partner_message' AND is_read = false;
 
 COMMIT;

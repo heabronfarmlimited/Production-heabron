@@ -1,10 +1,16 @@
 -- 022_supplier_payment_and_failed_delivery.sql
 --
--- RUN THIS FILE AS A SCRIPT. DO NOT WRAP IT IN ONE TRANSACTION.
+-- RUN THIS FILE FIRST, THEN 026. TWO SEPARATE RUNS.
 --
--- Part 2 adds a label to an enum and Part 3 uses it. PostgreSQL will not
--- let a new enum label be USED in the transaction that added it. Wrapped,
--- this fails with 'unsafe use of new value "failed_delivery"'.
+-- This file adds the 'failed_delivery' status. Migration 026 adds the
+-- constraint and the index that USE it, and they cannot be in here:
+-- PostgreSQL will not let a new enum label be used in the same transaction
+-- that added it, and it has to be a separate transaction, not merely a
+-- separate statement. The Supabase SQL editor runs a pasted file as one
+-- transaction, so splitting a file into parts does not create that
+-- boundary — only running two files does.
+--
+-- So: paste this file, Run, then paste 026 and Run. Both are idempotent.
 --
 -- TWO THINGS AN INPUT SUPPLIER ASKED FOR THAT THE ORDER COULD NOT RECORD
 --
@@ -78,11 +84,11 @@ CREATE INDEX IF NOT EXISTS idx_supplier_orders_unpaid
 COMMIT;
 
 -- ===========================================================================
--- PART 2 — the new status, on its own so that it commits
+-- The new status, and the reasons a delivery can fail
 -- ===========================================================================
 
 -- Guarded because ALTER TYPE ... ADD VALUE cannot be undone and must not run
--- twice. Outside any BEGIN/COMMIT: see the note at the top of this file.
+-- twice. Nothing in this file uses the label; 026 does.
 DO $$ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_enum e
@@ -104,39 +110,4 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ===========================================================================
--- PART 3 — the columns and rules that USE the new status
--- ===========================================================================
-
-BEGIN;
-
-ALTER TABLE public.supplier_orders
-  ADD COLUMN IF NOT EXISTS failure_reason public.supplier_delivery_failure_reason,
-  ADD COLUMN IF NOT EXISTS failure_note TEXT,
-  ADD COLUMN IF NOT EXISTS failed_at TIMESTAMPTZ,
-  -- How many times the van has been out. A second failure on the same order
-  -- is a different conversation from a first one.
-  ADD COLUMN IF NOT EXISTS delivery_attempts INTEGER NOT NULL DEFAULT 0;
-
--- A reason without a failure, or a failure without a reason, makes the count
--- that justifies this column wrong. Note this permits a reason to REMAIN on
--- an order that later succeeds — the history of the failed attempt is worth
--- keeping — so the check is one-directional: being in failed_delivery
--- requires a reason, not the reverse.
-ALTER TABLE public.supplier_orders
-  DROP CONSTRAINT IF EXISTS supplier_order_failure_has_reason;
-ALTER TABLE public.supplier_orders
-  ADD CONSTRAINT supplier_order_failure_has_reason CHECK (
-    status <> 'failed_delivery' OR failure_reason IS NOT NULL
-  );
-
-CREATE INDEX IF NOT EXISTS idx_supplier_orders_failed
-  ON public.supplier_orders(partner_id, failed_at DESC)
-  WHERE status = 'failed_delivery';
-
-COMMENT ON COLUMN public.supplier_orders.payment_status IS
-  'unpaid | paid. Deliberately not an amount: part payment needs its own table.';
-COMMENT ON COLUMN public.supplier_orders.failure_reason IS
-  'Why a dispatched order did not arrive. An enum so failures can be counted by cause.';
-
-COMMIT;
+-- Nothing below this line may reference 'failed_delivery'. Continue in 026.

@@ -143,11 +143,12 @@ export function AppShell({ nav, audience }) {
         {/*
          * Brand.
          *
-         * Both marks are remote files — Heabron's on a CDN, a partner's in
-         * Supabase storage — and a remote file can fail. It did here: with
-         * the CDN unreachable the corner of every screen showed a browser's
-         * broken-image glyph. `onError` swaps in the organisation's initials,
-         * which is a worse logo and a better interface.
+         * Heabron's mark now ships with the app; a partner's lives in
+         * Supabase storage and is still a remote file that can fail. It did
+         * once: with the old image host unreachable, the corner of every
+         * screen showed a browser's broken-image glyph. `onError` swaps in
+         * the organisation's initials, which is a worse logo and a better
+         * interface.
          */}
         <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-4">
           <BrandMark

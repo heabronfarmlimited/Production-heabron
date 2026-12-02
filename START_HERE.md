@@ -208,9 +208,10 @@ Four things were deliberately left for you rather than decided here.
    frontend copy was corrected to match rather than widening the query, because
    the scope is enforced server-side as a deliberate boundary. If partners are
    meant to search the whole directory, that is a product decision.
-3. **`brand.logoUrl` defaults to an imgur URL** (`i.imgur.com/RIpNqJw.png`) —
-   a third-party image host embedded in every outbound email. It should be a
-   real asset on your own domain before launch.
+3. ~~**`brand.logoUrl` defaults to an imgur URL**~~ — **fixed.** The logo
+   ships in `frontend/public/` and `brand.logoUrl` defaults to
+   `${PUBLIC_APP_URL}/logo.png`. Set `PUBLIC_APP_URL` to the deployed web
+   app, or `BRAND_LOGO_URL` if the file is hosted elsewhere.
 4. **`src/assets/images/auth_bg.png` is 6.5 MB** (carried over from the Flutter
    app, along with a 2 MB app-bar background). That ships inside the app
    bundle; for field agents on mobile data it is worth compressing. Left

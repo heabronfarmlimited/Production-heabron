@@ -2,7 +2,19 @@ export const BRAND = {
   name: 'Heabron CoopScore',
   shortName: 'CoopScore',
   tagline: 'Cooperative credit. Done right.',
-  logoUrl: 'https://i.imgur.com/RIpNqJw.png',
+  /*
+   * Served from this app's own public/ folder, not a third-party host.
+   *
+   * The file supplied was 1280x1280 with the artwork filling 52% of the
+   * width and 25% of the height. Every slot below sizes the logo by
+   * HEIGHT and lets the width follow, so that padding was not free: in a
+   * 44px-tall header the artwork came out 23px wide. These are trimmed to
+   * the artwork and have transparent backgrounds, so they fill the box
+   * they are given and sit on any surface.
+   */
+  logoUrl: '/logo.png',
+  /** The burst on its own, for square slots — favicon, app icon, avatars. */
+  markUrl: '/logo-mark.png',
   supportEmail: 'info@heabron.com',
   website: 'https://www.heabron.com',
   primary: '#2C6B47',

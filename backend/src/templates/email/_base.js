@@ -67,7 +67,7 @@ function baseTemplate({ title, preheader = '', eyebrow = '', bodyHtml }) {
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td align="left" style="vertical-align:middle;">
-                            <img src="${brand.logoUrl}" alt="${brand.name}" height="34" style="display:block;height:34px;width:auto;border:0;" />
+                            <img src="${brand.logoOnDarkUrl}" alt="${brand.name}" height="44" style="display:block;height:44px;width:auto;border:0;" />
                           </td>
                           <td align="right" style="vertical-align:middle;color:#DCEFE4;font-size:12px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;">
                             ${brand.name}

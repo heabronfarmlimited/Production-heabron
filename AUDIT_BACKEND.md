@@ -1052,10 +1052,10 @@ Nothing else in those four files was touched: `services/nin/index.js` and
 - **`express-rate-limit` MemoryStore is per-instance** on Vercel, so limits are
   `(instances × max)`. Already documented in `middleware/rateLimit.js`; needs a
   shared store, which needs a dependency.
-- **`brand.logoUrl` defaults to `https://i.imgur.com/RIpNqJw.png`** — a
-  third-party image host embedded in every outbound email. Not changed (no
-  correct value available here), but it should be a real asset on the brand
-  domain before launch.
+- ~~**`brand.logoUrl` defaults to an imgur URL**~~ — **fixed.** It now
+  defaults to `${PUBLIC_APP_URL}/logo.png`, a trimmed transparent asset
+  shipped in `frontend/public/`, on the same origin as the "Open the app"
+  button in the same email.
 - **Overpayment is allowed.** `repayments.create` does not reject an amount
   exceeding the outstanding balance; the rate is clamped at 1.0 so the score is
   unaffected. Could be legitimate (interest, fees) — left as behaviour, not a

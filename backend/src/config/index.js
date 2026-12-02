@@ -2,6 +2,11 @@
 
 require('dotenv').config();
 
+// Where the web app is served. Hoisted out of the config object because
+// brand.logoUrl is built from it and an object literal cannot refer to its
+// own keys while it is being built.
+const PUBLIC_APP_URL = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
+
 const required = [
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
@@ -102,7 +107,7 @@ module.exports = {
   isDeployed,
   port: parseInt(process.env.PORT || '4000', 10),
 
-  publicAppUrl: process.env.PUBLIC_APP_URL || 'http://localhost:5173',
+  publicAppUrl: PUBLIC_APP_URL,
   publicApiUrl: process.env.PUBLIC_API_URL || 'http://localhost:4000',
 
   jwt: {
@@ -184,7 +189,32 @@ module.exports = {
 
   brand: {
     name: process.env.BRAND_NAME || 'Heabron CoopScore',
-    logoUrl: process.env.BRAND_LOGO_URL || 'https://i.imgur.com/RIpNqJw.png',
+    /*
+     * The logo an email shows, which has to be an absolute URL — a mail
+     * client has no page to resolve a relative path against.
+     *
+     * It used to be an imgur link. A brand asset on a free image host is a
+     * third party who can rate-limit, hotlink-block or disappear, and every
+     * password reset and partner invitation we have ever sent would show a
+     * broken image the day they did. It is now served from the web app
+     * itself, at the same origin as the "Open the app" button in the very
+     * same email — so if the logo is unreachable the link beside it is too,
+     * and there is no new thing left to fail on its own.
+     *
+     * Set BRAND_LOGO_URL only if the file is hosted somewhere other than
+     * the web app.
+     */
+    logoUrl: process.env.BRAND_LOGO_URL || `${PUBLIC_APP_URL}/logo.png`,
+    /*
+     * The same lockup with the wordmark knocked out to white.
+     *
+     * The email header is a forest-green gradient, and the wordmark is
+     * green — on it, "Heabron" all but disappeared while the orange burst
+     * read fine. Only the green is reversed; recolouring the accent would
+     * throw away the part that was already working.
+     */
+    logoOnDarkUrl:
+      process.env.BRAND_LOGO_ON_DARK_URL || `${PUBLIC_APP_URL}/logo-on-dark.png`,
     primary: process.env.BRAND_PRIMARY_COLOR || '#2C6B47',
     accent: process.env.BRAND_ACCENT_COLOR || '#E0A82E',
     supportEmail: process.env.BRAND_SUPPORT_EMAIL || 'info@heabroncoopscore.com',

@@ -81,10 +81,11 @@ export function BrandMark() {
         image is decorative here because the name is already text.
 
         `onError` hides it rather than leaving a broken-image glyph on the
-        sign-in page. The logo is served from a third-party image host, so
-        this is not hypothetical: if that host is slow, blocked on a
-        corporate network or down, the first thing anyone sees of this
-        product should still be the product name, not a broken icon.
+        sign-in page. The logo is served from this app's own public/ folder
+        now, so the old reason — a third-party image host going down — is
+        gone, but the guard stays: a stale cache or a half-deployed build
+        can still miss one file, and the first thing anyone sees of this
+        product should be the product name, not a broken icon.
       */}
       {!logoFailed && (
         <img

@@ -103,6 +103,14 @@ router.get('/repayments/:repaymentId', requireParamUuid('repaymentId'), asyncHan
 router.post('/repayments/:repaymentId/void', requireParamUuid('repaymentId'), validate(v.voidRepayment), asyncHandler(repayments.voidRepayment));
 
 // --- Credit scoring ---
+// The model in force, and how many stored scores predate it. The formula
+// is reported from the code that implements it, never retyped.
+router.get('/credit/model', asyncHandler(credit.creditModel));
+// Re-scoring is batched: one bounded slice per call, repeated until
+// `remaining` is zero. A single sweep would be killed by the function
+// timeout part-way through, with no record of where it stopped.
+router.post('/credit/model/recalculate-farmers', asyncHandler(credit.recalcStaleFarmers));
+router.post('/credit/model/recalculate-cooperatives', asyncHandler(credit.recalcStaleCooperatives));
 router.get('/credit/farmers', validate(v.listQuery, 'query'), asyncHandler(credit.listFarmerScores));
 router.get('/credit/farmers/:farmerId', requireParamUuid('farmerId'), asyncHandler(credit.getFarmerScore));
 router.post('/credit/farmers/:farmerId/recalculate', requireParamUuid('farmerId'), asyncHandler(credit.recalcFarmer));

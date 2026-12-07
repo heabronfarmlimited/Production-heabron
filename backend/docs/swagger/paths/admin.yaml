@@ -346,6 +346,71 @@
     responses:
       '200': { description: Decision recorded, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
 
+/admin/credit/model:
+  get:
+    tags: [Admin — Credit]
+    summary: The scoring model in force, and how stale the stored scores are
+    description: >
+      Reports the current model version, the formula it implements, the tier
+      thresholds, and how many farmers and cooperatives still carry a score
+      produced by an older model.
+
+
+      The formula is read from the code that implements it rather than
+      retyped here, because a description that can drift from its
+      arithmetic is worse than none. v3.0 is
+      `(Production + Repayment) / 2`; v2.1 was Production 60 / Repayment 40.
+
+
+      A non-zero `farmersStale` is the usual explanation for "the formula
+      has not changed": the code changed, the stored numbers did not,
+      because nothing recalculates every farmer on its own.
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+
+/admin/credit/model/recalculate-farmers:
+  post:
+    tags: [Admin — Credit]
+    summary: Re-score one batch of farmers an older model last touched
+    description: >
+      Deliberately one bounded slice per call, not a single sweep: this runs
+      on a function with a wall-clock limit, and a long run would be killed
+      part-way with no record of where it stopped. Call it repeatedly until
+      `remaining` is zero.
+
+
+      Progress is durable without any progress state — a farmer is done once
+      their row carries the current `credit_model_version` — so an
+      interrupted run resumes rather than restarting. `stalled` is true when
+      a whole batch failed and nothing advanced, which stops the caller
+      looping for ever on data it cannot score.
+    responses:
+      '200':
+        description: Batch complete; `remaining` says whether to call again
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+
+/admin/credit/model/recalculate-cooperatives:
+  post:
+    tags: [Admin — Credit]
+    summary: Roll up the cooperatives no farmer re-score reached
+    description: >
+      Re-scoring a farmer already refreshes their own cooperative, so this
+      exists for the ones with no farmers left to trigger them. An empty
+      cooperative otherwise keeps an average computed under the old tier
+      bands, where the same number means a different grade.
+    responses:
+      '200':
+        description: Batch complete; `remaining` says whether to call again
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuccessEnvelope' }
+
 /admin/credit/farmers:
   get:
     tags: [Admin — Credit]

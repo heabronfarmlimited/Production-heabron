@@ -715,7 +715,11 @@ async function recalculateFarmerScore(farmerId, { triggerReason = 'manual' } = {
   // `credit_scores` held the new one, with nothing logged.
   const { error: denormErr } = await sb
     .from('farmers')
-    .update({ credit_score: finalScore, credit_tier: tier })
+    // The model version is stamped HERE, beside the number it produced.
+    // Without it there is no way to ask which stored scores predate the
+    // current model — and after v3.0 shipped, the answer was "all of
+    // them", silently, for every farmer with no activity since.
+    .update({ credit_score: finalScore, credit_tier: tier, credit_model_version: MODEL_VERSION })
     .eq('id', farmerId);
   if (denormErr) {
     logger.error(
@@ -788,7 +792,7 @@ async function recalculateCooperativeScore(cooperativeId) {
     if (upErr) throw upErr;
     const { error: coopErr } = await sb
       .from('cooperatives')
-      .update({ average_credit_score: 0, cooperative_tier: 'D', total_members: 0 })
+      .update({ average_credit_score: 0, cooperative_tier: 'D', total_members: 0, credit_model_version: MODEL_VERSION })
       .eq('id', cooperativeId);
     if (coopErr) throw coopErr;
     return { cooperativeId, averageScore: 0, tier: 'D', counts: { A: 0, B: 0, C: 0, D: 0 } };
@@ -866,7 +870,7 @@ async function recalculateCooperativeScore(cooperativeId) {
 
   const { error: coopErr } = await sb
     .from('cooperatives')
-    .update({ average_credit_score: avg, cooperative_tier: tier, total_members: farmers.length })
+    .update({ average_credit_score: avg, cooperative_tier: tier, total_members: farmers.length, credit_model_version: MODEL_VERSION })
     .eq('id', cooperativeId);
   if (coopErr) throw coopErr;
 

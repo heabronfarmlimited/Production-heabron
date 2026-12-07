@@ -3,7 +3,13 @@
 const { supabaseAdmin } = require('../config/supabase');
 const { ok, notFound, forbidden, paginated } = require('../utils/response');
 const { parsePagination } = require('../utils/pagination');
-const { recalculateFarmerScore, recalculateCooperativeScore } = require('../services/credit-score');
+const {
+  recalculateFarmerScore, recalculateCooperativeScore, MODEL_VERSION, TIER_THRESHOLDS,
+} = require('../services/credit-score');
+const {
+  staleCount, rescoreBatch, rescoreCooperatives, BATCH_SIZE,
+} = require('../services/credit-score/rescore');
+const { logActivity } = require('../services/audit');
 const { partnerMaySeeFarmer, partnerMaySeeCooperative, isPartner } = require('../utils/ownership');
 
 async function listFarmerScores(req, res) {
@@ -265,7 +271,85 @@ async function cooperativeCreditReport(req, res) {
   });
 }
 
+/* ────────────────────────────────────── the scoring model itself */
+
+/**
+ * What model is in force, and how far behind the stored scores are.
+ *
+ * The formula lives in one place in the code, so it is reported from
+ * there rather than typed out again here: a description that can drift
+ * from the arithmetic it describes is worse than no description.
+ */
+async function creditModel(req, res) {
+  const status = await staleCount();
+  return ok(res, {
+    ...status,
+    batchSize: BATCH_SIZE,
+    formula: {
+      // Robinson's worked example: 80 and 90 give 85.
+      final: '(Production Score + Repayment Score) / 2',
+      production: 'min(actual yield / benchmark yield, 1.0) x 100',
+      repayment: 'Repayment rate (60) + Timeliness (25) + Default history (15), out of 100',
+      firstCycle: 'Production only, capped at 84 until a repayment exists',
+      tiers: TIER_THRESHOLDS,
+    },
+  });
+}
+
+/**
+ * Re-score one slice of the farmers an older model last touched.
+ *
+ * Deliberately NOT "recalculate everything in one request": this runs on
+ * a function with a wall-clock limit, and a long run would be killed
+ * part-way with no record of where it stopped. The caller repeats until
+ * `remaining` is zero; a farmer counts as done once their row carries the
+ * current model version, so an interrupted run simply resumes.
+ */
+async function recalcStaleFarmers(req, res) {
+  const result = await rescoreBatch({});
+
+  await logActivity({
+    actor: req.user,
+    action: 'credit_model_rescore_batch',
+    entityType: 'credit_score',
+    entityId: null,
+    metadata: {
+      modelVersion: MODEL_VERSION,
+      processed: result.processed,
+      failed: result.failed,
+      remaining: result.remaining,
+    },
+    req,
+  });
+
+  return ok(res, result);
+}
+
+/** The cooperatives no farmer re-score reached — the empty ones. */
+async function recalcStaleCooperatives(req, res) {
+  const result = await rescoreCooperatives({});
+
+  await logActivity({
+    actor: req.user,
+    action: 'credit_model_rescore_cooperatives',
+    entityType: 'credit_score',
+    entityId: null,
+    metadata: {
+      modelVersion: MODEL_VERSION,
+      processed: result.processed,
+      failed: result.failed,
+      remaining: result.remaining,
+    },
+    req,
+  });
+
+  return ok(res, result);
+}
+
 module.exports = {
+  creditModel,
+  recalcStaleFarmers,
+  recalcStaleCooperatives,
   listFarmerScores,
   getFarmerScore,
   listCooperativeScores,

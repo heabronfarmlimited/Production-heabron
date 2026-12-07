@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Users, Sprout } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Users, Sprout, RefreshCw, TriangleAlert, CircleCheck } from 'lucide-react';
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, Code, TierPill, EmptyState } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { GradeFilter } from '@/components/ui/FilterBar';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { initials, formatNumber, formatScore } from '@/lib/utils';
@@ -21,8 +23,10 @@ export default function CreditPage() {
     <>
       <PageHeader
         title="Credit Scoring"
-        description="Cooperative and farmer credit scores per the Heabron CoopScore v1.0 model."
+        description="Cooperative and farmer credit scores. The model in force is shown below."
       />
+
+      <ScoringModel />
 
       <div className="flex items-center justify-between mb-4">
         <div className="flex gap-2">
@@ -171,5 +175,148 @@ function FarmerScores({ tier, page, setPage, onOpen }) {
       />
       <Pagination page={page} pageSize={data?.meta?.pageSize || PAGE_SIZE} total={data?.meta?.total || 0} onPageChange={setPage} />
     </>
+  );
+}
+
+/**
+ * The model in force, and whether the stored scores were produced by it.
+ *
+ * This card exists because of a specific failure: the model moved from
+ * v2.1 (Production 60 / Repayment 40) to v3.0 ((Production + Repayment)
+ * / 2), and every screen carried on showing v2.1 numbers. Nothing
+ * re-scores every farmer on its own — scores are recalculated one at a
+ * time, when a delivery or a loan event happens — so farmers with no
+ * activity since kept the old number indefinitely.
+ *
+ * From the outside that is indistinguishable from the formula never
+ * having been changed, which is how it was reported. So the formula and
+ * the staleness are shown together: the arithmetic in force, and how
+ * many stored scores predate it.
+ */
+function ScoringModel() {
+  const qc = useQueryClient();
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['credit-model'],
+    queryFn: () => api.get('/admin/credit/model'),
+  });
+
+  if (isLoading || !data) return null;
+
+  const stale = (data.farmersStale || 0) + (data.cooperativesStale || 0);
+
+  /*
+   * Re-scoring runs as repeated bounded calls, not one long request: the
+   * API deliberately returns after a slice so a serverless timeout cannot
+   * kill the job half-finished. The loop below is the other half of that
+   * design.
+   *
+   * It stops on `done`, on `stalled` (a whole batch failed, so nothing
+   * will ever advance) and on a hard cap, so a bug on either side cannot
+   * leave the browser hammering the API for ever.
+   */
+  const runAll = async () => {
+    setRunning(true);
+    let totalDone = 0;
+    let failedTotal = 0;
+    try {
+      for (let i = 0; i < 400; i += 1) {
+         
+        const out = await api.post('/admin/credit/model/recalculate-farmers');
+        totalDone += out.processed || 0;
+        failedTotal += out.failed || 0;
+        setProgress({ done: totalDone, remaining: out.remaining, failed: failedTotal });
+        if (out.stalled) {
+          toast.error(
+            `Stopped: ${out.failed} farmers could not be scored and nothing advanced.`,
+          );
+          break;
+        }
+        if (out.done) break;
+      }
+
+      for (let i = 0; i < 100; i += 1) {
+         
+        const out = await api.post('/admin/credit/model/recalculate-cooperatives');
+        if (out.stalled || out.done) break;
+      }
+
+      await qc.invalidateQueries({ queryKey: ['credit-model'] });
+      await qc.invalidateQueries({ queryKey: ['admin-credit-cooperatives'] });
+      await qc.invalidateQueries({ queryKey: ['admin-credit-farmers'] });
+      if (failedTotal === 0) {
+        toast.success(`Re-scored ${formatNumber(totalDone)} farmers on ${data.modelVersion}.`);
+      } else {
+        toast.success(
+          `Re-scored ${formatNumber(totalDone)} farmers. ${formatNumber(failedTotal)} could not be scored.`,
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Re-scoring stopped early. Press it again to resume.');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <Card padded className="mb-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="text-lead font-semibold text-ink">Scoring model {data.modelVersion}</h2>
+            {stale === 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-forest-50 px-2 py-0.5 text-meta font-medium text-forest-700">
+                <CircleCheck className="size-3.5" /> All scores current
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-meta font-medium text-amber-800">
+                <TriangleAlert className="size-3.5" /> {formatNumber(stale)} on an older model
+              </span>
+            )}
+          </div>
+
+          <dl className="mt-3 grid max-w-2xl gap-x-6 gap-y-1.5 text-base sm:grid-cols-[auto,1fr]">
+            <dt className="text-slate-600">Final score</dt>
+            <dd className="text-ink">{data.formula?.final}</dd>
+            <dt className="text-slate-600">Production</dt>
+            <dd className="text-ink">{data.formula?.production}</dd>
+            <dt className="text-slate-600">Repayment</dt>
+            <dd className="text-ink">{data.formula?.repayment}</dd>
+            <dt className="text-slate-600">First cycle</dt>
+            <dd className="text-ink">{data.formula?.firstCycle}</dd>
+            <dt className="text-slate-600">Grades</dt>
+            <dd className="text-ink">
+              {data.formula?.tiers
+                && `A ${data.formula.tiers.A}+ · B ${data.formula.tiers.B}–${data.formula.tiers.A - 1} · C ${data.formula.tiers.C}–${data.formula.tiers.B - 1} · D below ${data.formula.tiers.C}`}
+            </dd>
+          </dl>
+        </div>
+
+        {stale > 0 && (
+          <div className="shrink-0 text-right">
+            <Button onClick={runAll} loading={running}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Re-score all
+            </Button>
+            {progress && running && (
+              <p className="mt-2 text-meta tabular-nums text-slate-500">
+                {formatNumber(progress.done)} done · {formatNumber(progress.remaining)} left
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {stale > 0 && !running && (
+        <p className="mt-4 max-w-prose border-l-2 border-amber-400 bg-amber-50 py-2 pl-3 text-base text-ink">
+          {formatNumber(data.farmersStale)} farmers still carry a score produced by an
+          earlier model. The formula above is what the platform computes today —
+          those stored numbers were not. Re-scoring applies it to everyone; it
+          runs in batches and can be stopped and resumed.
+        </p>
+      )}
+    </Card>
   );
 }

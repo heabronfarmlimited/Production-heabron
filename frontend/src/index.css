@@ -109,6 +109,24 @@
            focus:border-forest-500 focus:outline-none focus:ring-1 focus:ring-forest-500;
   }
   /**
+   * A field you cannot type in has to look like one.
+   *
+   * Without this, a disabled or read-only input is pixel-identical to an
+   * editable one: the same white box and the same border. Someone clicks
+   * it, types, sees nothing happen, and concludes the page is broken
+   * rather than that the field is fixed. The `.input` class is on every
+   * text field, textarea and select in the product, so the affordance
+   * was missing on all of them.
+   *
+   * Not `opacity`: faded placeholder-grey on an address someone needs to
+   * read back to support is worse than no styling at all. The background
+   * changes and the cursor says no; the text stays legible.
+   */
+  .input:disabled,
+  .input[readonly] {
+    @apply cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500;
+  }
+  /**
    * Field labels are sentence case, not tracked capitals.
    *
    * ALL-CAPS labels above every field were part of what made these screens

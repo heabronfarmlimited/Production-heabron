@@ -696,7 +696,17 @@ async function exportQuery(req, res) {
   // happen HERE, on the server, before the browser is handed anything —
   // and they have, above.
   if (format === 'json') {
-    return ok(res, { result, provenance: prov });
+    // Sent as a FILE, not as the usual envelope. A researcher picking
+    // "JSON" wants something to open in R or Python, and a browser handed
+    // `application/json` inline renders it in a tab instead of saving it.
+    const body = JSON.stringify(
+      { query: q.data.query_no, provenance: prov, result },
+      null,
+      2,
+    );
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${q.data.query_no}.json"`);
+    return res.send(body);
   }
   if (format === 'pdf') {
     return ok(res, {

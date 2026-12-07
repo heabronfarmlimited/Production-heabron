@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 // FIXED — Trash2 was imported but never rendered (there is no delete action).
 import { CheckCheck } from 'lucide-react';
 import api from '@/lib/api';
+import { notificationsBase } from '@/lib/brand';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, EmptyState, Skeleton } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +14,7 @@ import toast from 'react-hot-toast';
 const PAGE_SIZE = 25;
 
 export default function NotificationsPage({ audience = 'admin' }) {
-  const base = audience === 'admin' ? '/admin' : '/partner';
+  const base = notificationsBase(audience);
   const [page, setPage] = useState(1);
   const qc = useQueryClient();
 
@@ -21,6 +22,7 @@ export default function NotificationsPage({ audience = 'admin' }) {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['notifications-page', audience, page],
     queryFn: () => api.list(`${base}/notifications`, { params: { page, pageSize: PAGE_SIZE } }),
+    enabled: Boolean(base),
   });
 
   const rows = data?.data || [];

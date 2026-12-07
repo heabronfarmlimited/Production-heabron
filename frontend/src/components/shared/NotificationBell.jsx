@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
+import { notificationsBase } from '@/lib/brand';
 import { relativeTime, cn } from '@/lib/utils';
 
 export function NotificationBell({ audience }) {
   const [open, setOpen] = useState(false);
-  const base = audience === 'admin' ? '/admin' : '/partner';
+  const base = notificationsBase(audience);
   const qc = useQueryClient();
 
   // Unread count — polls frequently + refetches when the tab regains focus,
@@ -16,6 +17,9 @@ export function NotificationBell({ audience }) {
     queryFn: () => api.get(`${base}/notifications/unread-count`),
     refetchInterval: 20_000,
     refetchOnWindowFocus: true,
+    // An audience with no notifications endpoint must not poll
+    // `null/notifications` twice a minute.
+    enabled: Boolean(base),
   });
 
   // List — always enabled and polling, so opening the bell shows current data
@@ -27,6 +31,7 @@ export function NotificationBell({ audience }) {
     queryFn: () => api.list(`${base}/notifications`, { params: { pageSize: 15 } }),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+    enabled: Boolean(base),
   });
 
   const count = Number(unread?.count) > 0 ? Number(unread.count) : 0;
@@ -53,6 +58,10 @@ export function NotificationBell({ audience }) {
       qc.invalidateQueries({ queryKey: ['notifications-list', audience] });
     } catch { /* non-fatal */ }
   }
+
+  // No endpoint for this audience: no bell, rather than a bell that is
+  // permanently empty and quietly wrong.
+  if (!base) return null;
 
   return (
     <div className="relative">

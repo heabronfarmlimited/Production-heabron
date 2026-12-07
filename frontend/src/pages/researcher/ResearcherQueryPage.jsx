@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Download, Info } from 'lucide-react';
+import { Download, Info, BarChart3, TableIcon } from 'lucide-react';
+import {
+  BarChart, Bar, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
+} from 'recharts';
 
 import api from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -365,10 +368,40 @@ function Results({ results, provenance, queryId }) {
   const rows = useMemo(() => results?.rows || [], [results]);
   const columns = useMemo(() => [...new Set(rows.flatMap((r) => Object.keys(r)))], [rows]);
 
-  const download = () => {
-    // Straight to the API so the file streams and the export is logged
-    // server-side, rather than being rebuilt from what this page holds.
-    window.open(`/api/researcher/queries/${queryId}/export?format=csv`, '_blank', 'noopener');
+  /*
+   * Which columns could be drawn.
+   *
+   * A measure is a column that is a number on at least one row that was
+   * not suppressed. Checking only the first row would miss a measure
+   * whose first group happened to be withheld, and treating every
+   * numeric column as a measure would offer to plot a year.
+   */
+  const measures = useMemo(() => {
+    const live = rows.filter((r) => !r.suppressed);
+    return columns.filter(
+      (c) => c !== 'group' && c !== 'suppressed'
+        && live.some((r) => typeof r[c] === 'number' && Number.isFinite(r[c])),
+    );
+  }, [columns, rows]);
+
+  const chartable = Boolean(results.aggregation !== 'record' && measures.length && rows.some((r) => r.group));
+  const [view, setView] = useState('table');
+  const [measure, setMeasure] = useState(null);
+  const activeMeasure = measure && measures.includes(measure) ? measure : measures[0];
+
+  const navigate = useNavigate();
+
+  const download = (format) => {
+    // The PDF summary is a laid-out document, so it goes to the print
+    // view, which fetches it (and so logs the export) itself.
+    if (format === 'pdf') {
+      navigate(`/researcher/queries/${queryId}/summary`);
+      return;
+    }
+    // The rest stream straight from the API, so the file is built and the
+    // export logged server-side rather than rebuilt from what this page
+    // happens to be holding.
+    window.open(`/api/researcher/queries/${queryId}/export?format=${format}`, '_blank', 'noopener');
   };
 
   return (
@@ -382,10 +415,31 @@ function Results({ results, provenance, queryId }) {
             {results.suppressed > 0 && ` · ${formatNumber(results.suppressed)} withheld`}
           </p>
         </div>
-        <Button variant="secondary" onClick={download}>
-          <Download size={16} strokeWidth={2} aria-hidden="true" />
-          Download CSV
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {chartable && (
+            <div className="flex rounded-lg border border-whisper p-0.5">
+              {[
+                ['table', 'Table', TableIcon],
+                ['chart', 'Chart', BarChart3],
+              ].map(([key, label, Glyph]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setView(key)}
+                  aria-pressed={view === key}
+                  className={[
+                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-meta font-medium transition-colors',
+                    view === key ? 'bg-forest-50 text-forest-700' : 'text-slate-500 hover:text-ink',
+                  ].join(' ')}
+                >
+                  <Glyph size={15} strokeWidth={2} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <DownloadMenu onPick={download} />
+        </div>
       </div>
 
       {results.suppressed > 0 && (
@@ -398,6 +452,8 @@ function Results({ results, provenance, queryId }) {
 
       {rows.length === 0 ? (
         <p className="py-8 text-center text-base text-slate-500">Nothing matched those filters.</p>
+      ) : view === 'chart' && chartable ? (
+        <ResultsChart rows={rows} measure={activeMeasure} measures={measures} onMeasure={setMeasure} />
       ) : (
         <div className="mt-4 -mx-1 overflow-x-auto">
           <table className="w-full text-base">
@@ -432,6 +488,175 @@ function Results({ results, provenance, queryId }) {
         </p>
       )}
     </Card>
+  );
+}
+
+
+/**
+ * One measure, by group, biggest first.
+ *
+ * A bar chart rather than a line, because the x axis is states or
+ * cooperatives — categories with no order of their own, which a line
+ * would imply they had. Horizontal, because "Akwa Ibom" and
+ * "Federal Capital Territory" do not fit under a vertical bar without
+ * being turned on their side or truncated.
+ *
+ * Suppressed groups are not drawn. They have no figure to draw — a bar
+ * of zero would read as "none", which is the opposite of "too few
+ * farmers to report". The count of what was left out is stated under
+ * the chart rather than silently dropped.
+ */
+function ResultsChart({ rows, measure, measures, onMeasure }) {
+  const MAX = 15;
+
+  const { data, hidden, withheld } = useMemo(() => {
+    const live = rows
+      .filter((r) => !r.suppressed && typeof r[measure] === 'number' && Number.isFinite(r[measure]))
+      .map((r) => ({ group: String(r.group ?? '—'), value: r[measure] }))
+      .sort((a, b) => b.value - a.value);
+    return {
+      data: live.slice(0, MAX),
+      hidden: Math.max(0, live.length - MAX),
+      withheld: rows.filter((r) => r.suppressed).length,
+    };
+  }, [rows, measure]);
+
+  if (!data.length) {
+    return (
+      <p className="py-8 text-center text-base text-slate-500">
+        Nothing in this result can be plotted — every group was withheld or has no figure.
+      </p>
+    );
+  }
+
+  // Enough room for the labels to breathe, and a floor so a two-bar chart
+  // does not stretch each bar across half the screen.
+  const height = Math.max(220, data.length * 34 + 40);
+
+  return (
+    <div className="mt-4">
+      {measures.length > 1 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          {measures.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onMeasure(m)}
+              aria-pressed={m === measure}
+              className={[
+                'rounded-md px-2.5 py-1 text-meta font-medium transition-colors',
+                m === measure
+                  ? 'bg-forest-700 text-white'
+                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100',
+              ].join(' ')}
+            >
+              {prettyColumn(m)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
+            <CartesianGrid horizontal={false} stroke="#EEF1EF" />
+            <XAxis
+              type="number"
+              tick={{ fontSize: 11, fill: '#6B7370' }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              type="category"
+              dataKey="group"
+              width={140}
+              tick={{ fontSize: 11, fill: '#3A4441' }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              cursor={{ fill: '#EDF4EF' }}
+              formatter={(v) => [formatNumber(v), prettyColumn(measure)]}
+              contentStyle={{
+                borderRadius: 10,
+                border: '1px solid #E3E8E5',
+                fontSize: 13,
+              }}
+            />
+            <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={22}>
+              {data.map((d) => (
+                <Cell key={d.group} fill="#2C6B47" />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {(hidden > 0 || withheld > 0) && (
+        <p className="mt-2 text-meta text-slate-500">
+          {hidden > 0 && `Showing the top ${MAX} of ${formatNumber(hidden + MAX)} groups. `}
+          {withheld > 0
+            && `${formatNumber(withheld)} ${withheld === 1 ? 'group is' : 'groups are'} withheld and not plotted — they cover too few farmers to report.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The four formats the API will produce.
+ *
+ * Each one goes to the API rather than being built here, because the
+ * grant is re-checked and the download logged at the moment the file is
+ * made. A file assembled in the browser from data already on screen
+ * would skip both.
+ */
+function DownloadMenu({ onPick }) {
+  const [open, setOpen] = useState(false);
+
+  const options = [
+    ['csv', 'CSV', 'Opens in anything'],
+    ['xlsx', 'Excel', 'Formatted workbook'],
+    ['pdf', 'PDF summary', 'Figures and sources, not the full records'],
+    ['json', 'JSON', 'For R or Python'],
+  ];
+
+  return (
+    <div className="relative">
+      <Button variant="secondary" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Download size={16} strokeWidth={2} aria-hidden="true" />
+        Download
+      </Button>
+
+      {open && (
+        <>
+          {/* Click-away. A menu that only closes on a second click of the
+              button is the commonest way these get left hanging open. */}
+          <button
+            type="button"
+            aria-label="Close the download menu"
+            className="fixed inset-0 z-10 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute right-0 z-20 mt-1.5 w-64 overflow-hidden rounded-xl border border-whisper bg-white shadow-lg">
+            {options.map(([format, label, note]) => (
+              <button
+                key={format}
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onPick(format);
+                }}
+                className="block w-full px-3.5 py-2.5 text-left transition-colors hover:bg-forest-50"
+              >
+                <span className="block text-base font-medium text-ink">{label}</span>
+                <span className="block text-meta text-slate-500">{note}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

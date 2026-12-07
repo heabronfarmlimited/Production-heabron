@@ -10,6 +10,7 @@ import LoginPage from '@/pages/auth/LoginPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
 import ChangePasswordPage from '@/pages/auth/ChangePasswordPage';
 import WelcomePage from '@/pages/auth/WelcomePage';
+import VerifyEmailPage from '@/pages/auth/VerifyEmailPage';
 import ResearcherRegisterPage from '@/pages/researcher/ResearcherRegisterPage';
 import ResearcherApplicationPage from '@/pages/researcher/ResearcherApplicationPage';
 import ResearcherDashboardPage from '@/pages/researcher/ResearcherDashboardPage';
@@ -20,6 +21,9 @@ import ResearcherRequestsPage from '@/pages/researcher/ResearcherRequestsPage';
 import ResearcherQueryPage from '@/pages/researcher/ResearcherQueryPage';
 import ResearcherBillingPage, { ResearcherPaymentReturnPage } from '@/pages/researcher/ResearcherBillingPage';
 import AdminResearchPage from '@/pages/admin/AdminResearchPage';
+import ResearcherExportsPage from '@/pages/researcher/ResearcherExportsPage';
+import ResearcherSummaryPage from '@/pages/researcher/ResearcherSummaryPage';
+import ResearcherProfilePage from '@/pages/researcher/ResearcherProfilePage';
 import ResearcherShell from '@/pages/researcher/ResearcherShell';
 
 import AdminDashboardPage from '@/pages/admin/AdminDashboardPage';
@@ -274,6 +278,10 @@ export default function App() {
       <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/researcher/register" element={<ResearcherRegisterPage />} />
       <Route path="/login" element={<LoginPage />} />
+      {/* Standalone, for anyone the in-page verify step drops: a closed
+          tab, an expired code, a mistyped address. Without it the only
+          way back is to register again, which fails. */}
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />
 
@@ -300,6 +308,12 @@ export default function App() {
         <Route path="queries" element={<ResearcherBillingPage />} />
         <Route path="billing" element={<ResearcherBillingPage />} />
         <Route path="payments/:invoiceId" element={<ResearcherPaymentReturnPage />} />
+        <Route path="exports" element={<ResearcherExportsPage />} />
+        <Route path="queries/:queryId/summary" element={<ResearcherSummaryPage />} />
+        <Route path="profile" element={<ResearcherProfilePage />} />
+        {/* Reachable while the application is still under review: the
+            decision itself arrives as a notification. */}
+        <Route path="notifications" element={<NotificationsPage audience="researcher" />} />
       </Route>
 
       {/* Admin shell */}

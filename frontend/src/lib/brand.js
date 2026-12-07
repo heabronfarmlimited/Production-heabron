@@ -272,6 +272,10 @@ export function researcherNav(approved) {
       {
         items: [
           { to: '/researcher/application', label: 'Your application', icon: 'FileCheck', end: true },
+          // Reachable before approval on purpose: the decision on the
+          // application arrives here, so hiding it would hide the one
+          // thing a waiting researcher is waiting for.
+          { to: '/researcher/notifications', label: 'Notifications', icon: 'Bell' },
         ],
       },
     ];
@@ -297,11 +301,33 @@ export function researcherNav(approved) {
     {
       group: 'Account',
       items: [
-        { to: '/researcher/application', label: 'Your application', icon: 'UserCheck' },
+        { to: '/researcher/exports', label: 'Downloads', icon: 'Download' },
+        { to: '/researcher/notifications', label: 'Notifications', icon: 'Bell' },
+        { to: '/researcher/profile', label: 'Profile and support', icon: 'UserCheck' },
         { to: '/researcher/terms', label: 'Research terms', icon: 'BookOpen' },
       ],
     },
   ];
+}
+
+/**
+ * Where each audience's notifications live.
+ *
+ * The shell, the bell and the notifications page all need this, and it
+ * used to be written as `audience === 'admin' ? '/admin' : '/partner'` in
+ * two files — which silently sent a researcher's bell to the partner API
+ * and showed them an empty list rather than an error. One mapping, and an
+ * audience nobody has wired up yet gets `null` instead of somebody else's
+ * inbox.
+ */
+const NOTIFICATION_BASES = {
+  admin: '/admin',
+  partner: '/partner',
+  researcher: '/researcher',
+};
+
+export function notificationsBase(audience) {
+  return NOTIFICATION_BASES[audience] || null;
 }
 
 /** What each partner type's decision-maker is called in their own trade. */

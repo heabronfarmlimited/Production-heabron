@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import api from '@/lib/api';
@@ -139,6 +139,16 @@ export default function ResearcherRegisterPage() {
               <button type="button" onClick={resend} className="text-forest-700 hover:underline">
                 Send another code
               </button>
+              <p className="text-meta text-slate-500">
+                Closed this page before the code arrived?{' '}
+                <Link
+                  to={`/verify-email?email=${encodeURIComponent(email.trim())}`}
+                  className="font-medium text-forest-700 hover:underline"
+                >
+                  Confirm your email here
+                </Link>
+                .
+              </p>
               <button
                 type="button"
                 onClick={() => setStep('account')}

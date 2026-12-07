@@ -10,7 +10,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Textarea } from '@/components/ui/Input';
 import { DataTable, Pagination } from '@/components/ui/DataTable';
 import { Tabs } from '@/components/ui/Tabs';
-import { asRows, formatDateTime } from '@/lib/utils';
+import { asRows, formatDateTime, formatNumber, humanize } from '@/lib/utils';
 import { PARTNER_TYPE_LABELS } from '@/lib/brand';
 import { statusTabs } from '@/lib/statuses';
 
@@ -120,7 +120,18 @@ export default function DataRequestsPage() {
         columns={columns}
         rows={list?.data}
         loading={isLoading}
-        onRowClick={(r) => (r.status === 'pending' ? setOpenRequest(r) : null)}
+        /*
+         * Every row opens, whatever its status.
+         *
+         * This used to be `status === 'pending' ? open : null`, so a
+         * decided request simply did not respond to a click — which is
+         * indistinguishable from a broken table, and was reported as
+         * one. A decided request still has a story worth reading: what
+         * was asked for, which cooperatives were sent, and the note that
+         * went with the decision. The dialog shows the decision controls
+         * only while the request is still open.
+         */
+        onRowClick={(r) => setOpenRequest(r)}
         caption="Partner data requests"
         empty={
           <EmptyState
@@ -163,17 +174,53 @@ export default function DataRequestsPage() {
  * decoded rather than read. An administrator approving thirty of these a
  * week reads this line more often than any other text in the product.
  */
+/**
+ * "200 Soya Bean farmers, Grade A, in Nasarawa".
+ *
+ * Reads the old request shape too (`crops`, `minTier`, `maxRecords`) so
+ * requests made before this flow changed still describe themselves,
+ * rather than rendering as "All farmers" — which is both wrong and the
+ * kind of wrong that looks like a working screen.
+ */
 function describeCriteria(c = {}) {
-  const noun = c.scope === 'cooperative' ? 'cooperatives' : 'farmers';
-  const crop = c.crops?.length ? `${c.crops.join(' and ').toLowerCase()} ` : '';
-  const where = c.states?.length ? ` in ${c.states.join(' and ')}` : '';
-  const grade = c.minTier ? `, grade ${c.minTier} or better` : '';
+  const needed = c.farmersNeeded || c.maxRecords;
+  const commodity = c.commodity || (c.crops || [])[0];
+  const grade = c.grade || c.minTier;
+  const where = (c.states || []).join(' and ');
 
-  const head = c.maxRecords
-    ? `Up to ${c.maxRecords} ${crop}${noun}`
-    : `All ${crop}${noun}`;
+  return [
+    needed ? `${formatNumber(needed)} farmers` : 'Farmers',
+    commodity,
+    grade ? `Grade ${grade}${grade === 'A' ? '' : ' or better'}` : null,
+    where,
+  ].filter(Boolean).join(' · ');
+}
 
-  return `${head}${where}${grade}`;
+/** Fully / partially / not matched, as the request brief words it. */
+const COVERAGE = {
+  full: ['Fully matched', 'bg-forest-50 text-forest-700'],
+  partial: ['Partially matched', 'bg-amber-50 text-amber-800'],
+  none: ['Not matched', 'bg-rust-50 text-rust-700'],
+};
+
+function CoverageBadge({ coverage }) {
+  const [label, tone] = COVERAGE[coverage] || COVERAGE.none;
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-meta font-medium ${tone}`}>
+      {label}
+    </span>
+  );
+}
+
+/**
+ * The same arithmetic the server uses, so the running total under the
+ * table and the badge above it cannot disagree while cooperatives are
+ * being ticked.
+ */
+function coverageOf(offerable, requested) {
+  if (!offerable) return 'none';
+  if (!requested) return 'full';
+  return offerable >= requested ? 'full' : 'partial';
 }
 
 /**
@@ -218,9 +265,26 @@ function DecideDialog({ request, onClose, onDecided }) {
     onError: (e) => toast.error(e?.message || 'Could not record the decision.'),
   });
 
-  const candidates = asRows(data?.candidates);
-  const eligible = candidates.filter((c) => c.eligible);
+  const cooperatives = asRows(data?.cooperatives);
+  const eligible = cooperatives.filter((c) => c.eligible);
   const allPicked = eligible.length > 0 && eligible.every((c) => picked.has(c.id));
+  const decided = request.status !== 'pending';
+
+  // The running total against what was asked for. This is the number an
+  // administrator is actually working towards — "have I reached 200 yet"
+  // — and it has to move as cooperatives are ticked, not after.
+  const selectedFarmers = cooperatives
+    .filter((c) => picked.has(c.id))
+    .reduce((sum, c) => sum + (c.matchingFarmers || 0), 0);
+
+  const requested = data?.requested || null;
+  const selectionCoverage = coverageOf(selectedFarmers, requested);
+
+  // What was actually disclosed, for a request that has been decided.
+  const grantedIds = data?.grantedIds || [];
+  const sent = cooperatives.filter((c) => grantedIds.includes(c.id));
+  const sentCount = grantedIds.length;
+  const sentFarmers = sent.reduce((sum, c) => sum + (c.matchingFarmers || 0), 0);
 
   const toggle = (id) =>
     setPicked((prev) => {
@@ -230,11 +294,43 @@ function DecideDialog({ request, onClose, onDecided }) {
       return next;
     });
 
+  /*
+   * Tick the fewest cooperatives that reach the number.
+   *
+   * The list arrives biggest-contributor first, so taking from the top
+   * until the target is met is the answer an administrator would reach
+   * by hand — and it stops AT the target rather than selecting
+   * everything, because disclosing more cooperatives than the request
+   * needs is a disclosure nobody asked for.
+   */
+  const fillToTarget = () => {
+    if (!requested) {
+      setPicked(new Set(eligible.map((c) => c.id)));
+      return;
+    }
+    const next = new Set();
+    let running = 0;
+    for (const c of eligible) {
+      if (running >= requested) break;
+      next.add(c.id);
+      running += c.matchingFarmers || 0;
+    }
+    setPicked(next);
+  };
+
   return (
     <Modal open onClose={onClose} title={request.partner?.name || 'Data request'} size="xl">
       <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5">
-        <p className="text-base text-ink">{request.purpose}</p>
-        <p className="mt-1 text-meta text-slate-600">{describeCriteria(request.criteria)}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-lead font-semibold text-ink">{describeCriteria(request.criteria)}</p>
+          {request.partner?.type && (
+            <span className="rounded-full bg-white px-2 py-0.5 text-meta font-medium text-slate-600 ring-1 ring-slate-200">
+              {humanize(request.partner.type)}
+            </span>
+          )}
+          {decided && <StatusPill status={request.status} />}
+        </div>
+        <p className="mt-1.5 text-base text-slate-700">{request.purpose}</p>
       </div>
 
       {isLoading ? (
@@ -245,101 +341,206 @@ function DecideDialog({ request, onClose, onDecided }) {
         </div>
       ) : (
         <>
-          <div className="mt-5 flex items-center justify-between gap-3">
-            <p className="text-base text-slate-600">
-              {eligible.length} of {candidates.length} match and may be disclosed
-              {data?.ineligible > 0 && ` · ${data.ineligible} cannot be`}
-            </p>
-            {eligible.length > 0 && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  setPicked(allPicked ? new Set() : new Set(eligible.map((c) => c.id)))
-                }
-              >
-                {allPicked ? 'Clear all' : `Select all ${eligible.length}`}
-              </Button>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              {/*
+                * A decided request leads with what was SENT, not with what
+                * matches today. Re-running the matcher on an old request
+                * answers a different question — farmers are scored and
+                * cooperatives join after the fact — and showing today's
+                * count under a decided request reads as a record of the
+                * decision when it is nothing of the kind.
+                */}
+              {decided ? (
+                <>
+                  <p className="text-base text-ink">
+                    {sentCount > 0
+                      ? `${sentCount} cooperative${sentCount === 1 ? '' : 's'} sent · ${formatNumber(sentFarmers)} farmers`
+                      : 'No cooperatives were sent.'}
+                  </p>
+                  <p className="mt-1 text-meta text-slate-500">
+                    {cooperatives.length} match this request today — the list below
+                    is current, not a copy of what was sent.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-base text-slate-600">
+                    {cooperatives.length === 0
+                      ? 'No cooperative holds farmers matching this request.'
+                      : `${cooperatives.length} cooperative${cooperatives.length === 1 ? '' : 's'} match · ${formatNumber(data?.offerable || 0)} farmers can be disclosed`}
+                    {data?.ineligible > 0 && ` · ${data.ineligible} cannot share`}
+                  </p>
+                  {requested ? (
+                    <div className="mt-1 flex items-center gap-2">
+                      <CoverageBadge coverage={data?.coverage} />
+                      <span className="text-meta text-slate-500">
+                        against {formatNumber(requested)} requested
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+
+            {!decided && eligible.length > 0 && (
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={fillToTarget}>
+                  {requested ? `Fill to ${formatNumber(requested)}` : 'Select all'}
+                </Button>
+                {picked.size > 0 && (
+                  <Button variant="secondary" onClick={() => setPicked(new Set())}>
+                    Clear
+                  </Button>
+                )}
+              </div>
             )}
+            {!decided && eligible.length === 0 && allPicked === false && null}
           </div>
 
-          <div className="mt-3 max-h-[46vh] overflow-auto rounded-md border border-slate-200">
+          <div className="mt-3 max-h-[42vh] overflow-auto rounded-md border border-slate-200">
             <table className="w-full">
               <thead>
                 <tr>
-                  <th className="t-head w-10" />
-                  <th className="t-head">Name</th>
+                  {!decided && <th className="t-head w-10" />}
                   <th className="t-head">Cooperative</th>
-                  <th className="t-head w-32">Grade</th>
+                  <th className="t-head">Location</th>
+                  <th className="t-head">Commodity</th>
+                  <th className="t-head w-24">Grade</th>
+                  <th className="t-head w-32 text-right">Matching farmers</th>
                 </tr>
               </thead>
               <tbody>
-                {candidates.length === 0 && (
+                {cooperatives.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-base text-slate-500">
-                      Nothing matches what they asked for.
+                    <td colSpan={6} className="px-4 py-10 text-center text-base text-slate-500">
+                      Nothing matches that commodity, grade and location.
                     </td>
                   </tr>
                 )}
-                {candidates.map((c) => (
-                  <tr key={c.id} className={c.eligible ? 't-row' : 'bg-slate-50/60'}>
-                    <td className="t-cell">
-                      <input
-                        type="checkbox"
-                        disabled={!c.eligible}
-                        checked={picked.has(c.id)}
-                        onChange={() => toggle(c.id)}
-                        aria-label={`Disclose ${c.name}`}
-                      />
-                    </td>
-                    <td className="t-cell">
-                      <p className={c.eligible ? 'text-ink' : 'text-slate-400'}>{c.name}</p>
-                      {!c.eligible && (
-                        <p className="text-meta text-amber-700">{c.ineligibleReason}</p>
+                {cooperatives.map((c) => {
+                  const sent = (data?.grantedIds || []).includes(c.id);
+                  return (
+                    <tr key={c.id} className={c.eligible ? 't-row' : 'bg-slate-50/60'}>
+                      {!decided && (
+                        <td className="t-cell">
+                          <input
+                            type="checkbox"
+                            disabled={!c.eligible}
+                            checked={picked.has(c.id)}
+                            onChange={() => toggle(c.id)}
+                            aria-label={`Send ${c.name}`}
+                          />
+                        </td>
                       )}
-                    </td>
-                    <td className="t-cell text-slate-600">{c.cooperative || c.state || '—'}</td>
-                    <td className="t-cell">
-                      <TierPill tier={c.tier} showLabel={false} />
-                    </td>
-                  </tr>
-                ))}
+                      <td className="t-cell">
+                        <p className={c.eligible ? 'font-medium text-ink' : 'text-slate-400'}>
+                          {c.name}
+                        </p>
+                        {c.publicId && <p className="text-meta text-slate-500">{c.publicId}</p>}
+                        {!c.eligible && (
+                          <p className="text-meta text-amber-700">{c.ineligibleReason}</p>
+                        )}
+                        {decided && sent && (
+                          <p className="text-meta font-medium text-forest-700">Sent to partner</p>
+                        )}
+                      </td>
+                      <td className="t-cell text-slate-600">
+                        {[c.lga, c.state].filter(Boolean).join(', ') || '—'}
+                      </td>
+                      <td className="t-cell text-slate-600">{c.commodity || '—'}</td>
+                      <td className="t-cell">
+                        <TierPill tier={c.grade || c.cooperativeTier} showLabel={false} />
+                      </td>
+                      <td className="t-cell text-right tabular-nums font-medium text-ink">
+                        {formatNumber(c.matchingFarmers)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <Field
-              label="Access ends on"
-              hint="Leave empty for open-ended access. A loan that runs three years needs three years."
-            >
-              <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-            </Field>
-            <Field label="Note to the partner (optional)">
-              <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
-          </div>
+          {/*
+            * No farmer appears anywhere above, by design. A partner asking
+            * "do you have 200 Soya Bean farmers in Nasarawa?" is entitled
+            * to an answer about cooperatives and numbers; who those
+            * farmers are is not disclosed by the asking, and an
+            * administrator does not need to know in order to decide.
+            */}
+          <p className="mt-2 text-meta text-slate-500">
+            Cooperative-level only. Individual farmers are not shown to Heabron
+            or to the partner at this stage.
+          </p>
 
-          <div className="mt-5 flex items-center justify-between gap-2">
-            <Button
-              variant="danger"
-              loading={decide.isPending && decide.variables?.decision === 'decline'}
-              onClick={() => decide.mutate({ decision: 'decline' })}
-            >
-              Decline
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                disabled={picked.size === 0}
-                loading={decide.isPending && decide.variables?.decision === 'approve'}
-                onClick={() => decide.mutate({ decision: 'approve' })}
-              >
-                Disclose {picked.size || ''} record{picked.size === 1 ? '' : 's'}
-              </Button>
+          {decided ? (
+            <div className="mt-5">
+              {request.decisionNote && (
+                <p className="rounded-md bg-slate-50 px-3 py-2 text-base text-slate-700">
+                  {request.decisionNote}
+                </p>
+              )}
+              <div className="mt-4 flex justify-end">
+                <Button variant="secondary" onClick={onClose}>
+                  Close
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <Field
+                  label="Access ends on"
+                  hint="Leave empty for open-ended access. A loan that runs three years needs three years."
+                >
+                  <Input
+                    type="date"
+                    value={expiresAt}
+                    onChange={(e) => setExpiresAt(e.target.value)}
+                  />
+                </Field>
+                <Field label="Note to the partner (optional)">
+                  <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+                </Field>
+              </div>
+
+              {picked.size > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-forest-200 bg-forest-50 px-3.5 py-2.5">
+                  <CoverageBadge coverage={selectionCoverage} />
+                  <p className="text-base text-ink">
+                    <strong className="tabular-nums">{formatNumber(selectedFarmers)}</strong>{' '}
+                    farmers across {picked.size} cooperative{picked.size === 1 ? '' : 's'}
+                    {requested ? ` · ${formatNumber(requested)} requested` : ''}
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-5 flex items-center justify-between gap-2">
+                <Button
+                  variant="danger"
+                  loading={decide.isPending && decide.variables?.decision === 'decline'}
+                  onClick={() => decide.mutate({ decision: 'decline' })}
+                >
+                  Decline
+                </Button>
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={onClose}>
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={picked.size === 0}
+                    loading={decide.isPending && decide.variables?.decision === 'approve'}
+                    onClick={() => decide.mutate({ decision: 'approve' })}
+                  >
+                    {picked.size === 0
+                      ? 'Select cooperatives to send'
+                      : `Send ${picked.size} cooperative${picked.size === 1 ? '' : 's'}`}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </>
       )}
     </Modal>

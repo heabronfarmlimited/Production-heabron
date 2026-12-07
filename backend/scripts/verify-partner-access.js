@@ -309,10 +309,138 @@ test('a revoke that matched nothing is reported, not assumed', () => {
 });
 
 test('candidates come back with their ineligible records, not without them', () => {
-  // An administrator shown 41 of 60 names with no explanation cannot tell a
-  // short list from a filtered one.
-  assert.match(controller, /ineligibleReason/);
-  assert.match(controller, /ineligible: candidates\.filter/);
+  // An administrator shown 4 of 9 cooperatives with no explanation cannot
+  // tell a short list from a filtered one. A cooperative that has refused
+  // sharing is SHOWN, with the reason — otherwise a meetable request looks
+  // unmeetable and nobody can say why.
+  const match = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8');
+  assert.match(match, /ineligibleReason/);
+  assert.match(controller, /ineligible: match\.cooperatives\.filter/);
+});
+
+test('matching a request never reads a farmer-identifying column', () => {
+  /*
+   * The reported problem: the admin screen showed farmers by name at the
+   * request stage, before any decision. The fix is not to hide the names
+   * in the UI — it is never to read them.
+   *
+   * So the matcher's ONLY select against `farmers` is asserted here. A
+   * column added to it later is the exact mistake this guards.
+   */
+  // Comments stripped first: the file's own documentation NAMES the
+  // columns it promises not to read, and matching that would be the test
+  // grading the prose instead of the code.
+  const match = withoutComments(
+    fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8'),
+  );
+  const selects = [...match.matchAll(/from\('farmers'\)\s*\.select\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.strictEqual(selects.length, 1, `expected one farmers select, found ${selects.length}`);
+  assert.strictEqual(
+    selects[0].replace(/['"\s]/g, ''),
+    'id,cooperative_id,credit_tier',
+    'the matcher reads a farmer column it does not need',
+  );
+
+  for (const pii of ['full_name', 'phone', 'nin', 'bvn', 'date_of_birth', 'address', 'gps']) {
+    assert.ok(!match.includes(pii), `the matcher references ${pii}`);
+  }
+});
+
+test('the candidates endpoint returns cooperatives and counts, never farmers', () => {
+  const start = controller.indexOf('async function requestCandidates(');
+  const body = controller.slice(start, controller.indexOf('\nasync function', start + 1));
+  assert.ok(start > -1, 'requestCandidates is gone');
+  assert.ok(!/farmerCandidates|full_name/.test(body), 'farmer-level candidates are back');
+  assert.match(body, /matchCooperatives/, 'the endpoint no longer matches cooperatives');
+  assert.match(body, /scope: 'cooperative'/, 'the endpoint no longer declares its scope');
+});
+
+test('an approval grants cooperative scope, whatever the stored criteria say', () => {
+  /*
+   * The ids in a decision body come from the candidates endpoint, which
+   * only ever offers cooperatives. Reading the scope back out of the
+   * stored criteria meant an older request saved with `scope: 'farmer'`
+   * would grant FARMER-scope access to a list of cooperative ids.
+   */
+  const start = controller.indexOf('async function decideRequest(');
+  const body = controller.slice(start, controller.indexOf('\nasync function', start + 1));
+  assert.match(body, /const scope = 'cooperative';/, 'the grant scope is derived again');
+  assert.doesNotMatch(body, /criteria\?\.scope/, 'the scope is read from the request criteria again');
+});
+
+test('a request says how many farmers, of what, at what grade, and where', () => {
+  // Without all four an administrator cannot answer it, and the matcher
+  // has nothing to match on.
+  const v = require('../src/validators/domain');
+  const schema = v.createDataRequest;
+
+  const good = {
+    purpose: 'Underwriting a maize input loan book for the 2027 season.',
+    farmersNeeded: 200,
+    commodity: 'Soya Bean',
+    grade: 'A',
+    states: ['Nasarawa'],
+  };
+  assert.ok(!schema.validate(good).error, 'a complete request was refused');
+
+  for (const missing of ['farmersNeeded', 'commodity', 'grade', 'states']) {
+    const body = { ...good };
+    delete body[missing];
+    assert.ok(schema.validate(body).error, `a request with no ${missing} was accepted`);
+  }
+
+  // `scope` is gone: a partner must not be able to ask for farmer-level
+  // candidates and get names in front of an administrator.
+  const withScope = schema.validate({ ...good, scope: 'farmer' });
+  assert.ok(!withScope.error, 'stripUnknown should drop it rather than fail');
+  assert.ok(!('scope' in withScope.value), 'a request can still ask for farmer scope');
+});
+
+test('a grade is a floor, so a better farmer still counts', () => {
+  const { TIER_ORDER } = require('../src/services/partner-access/match');
+  assert.ok(TIER_ORDER.A > TIER_ORDER.B, 'A must outrank B');
+  assert.ok(TIER_ORDER.B > TIER_ORDER.C && TIER_ORDER.C > TIER_ORDER.D);
+
+  const match = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8');
+  // `< floor` keeps A for a B request. `!== floor` would drop it.
+  assert.match(match, /TIER_ORDER\[farmer\.credit_tier\] \|\| 0\) < floor/,
+    'the grade filter is no longer "this grade or better"');
+});
+
+test('coverage counts only what can actually be disclosed', () => {
+  const { coverageOf } = require('../src/services/partner-access/match');
+  assert.strictEqual(coverageOf(215, 200), 'full');
+  assert.strictEqual(coverageOf(200, 200), 'full');
+  assert.strictEqual(coverageOf(140, 200), 'partial');
+  assert.strictEqual(coverageOf(0, 200), 'none');
+  // No number asked for: anything at all is a full answer.
+  assert.strictEqual(coverageOf(12, null), 'full');
+  assert.strictEqual(coverageOf(0, null), 'none');
+
+  const match = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8');
+  // A request met entirely by cooperatives that refused sharing is NOT met.
+  assert.match(match, /filter\(\(c\) => c\.eligible\)[\s\S]{0,120}matchingFarmers/,
+    'coverage counts cooperatives that cannot be disclosed');
+});
+
+test('an old request made before this flow changed still reads sensibly', () => {
+  const { readCriteria } = require('../src/services/partner-access/match');
+  // The old shape: { crops: [], minTier, maxRecords }.
+  const old = readCriteria({ crops: ['Maize'], minTier: 'B', maxRecords: 50, states: ['Kano'] });
+  assert.strictEqual(old.commodity, 'Maize');
+  assert.strictEqual(old.grade, 'B');
+  assert.strictEqual(old.farmersNeeded, 50);
+  assert.deepStrictEqual(old.states, ['Kano']);
+
+  // The new shape wins where both somehow exist.
+  const now = readCriteria({ commodity: 'Soya Bean', grade: 'A', farmersNeeded: 200, crops: ['Maize'], minTier: 'C' });
+  assert.strictEqual(now.commodity, 'Soya Bean');
+  assert.strictEqual(now.grade, 'A');
+  assert.strictEqual(now.farmersNeeded, 200);
+
+  // An empty request must not become a request for zero farmers.
+  assert.strictEqual(readCriteria({}).farmersNeeded, null);
+  assert.strictEqual(readCriteria({}).commodity, null);
 });
 
 test('the partner dashboard counts granted records, not the whole platform', () => {

@@ -122,6 +122,19 @@
    * read back to support is worse than no styling at all. The background
    * changes and the cursor says no; the text stays legible.
    */
+  /*
+   * Checkboxes and radios in the product's own colour.
+   *
+   * Browsers paint these their system blue, which on a green product
+   * reads as a control belonging to something else — most visibly in the
+   * admin data-request screen, where ticking cooperatives is the whole
+   * task. One line, every checkbox and radio in the app.
+   */
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: theme('colors.forest.700');
+  }
+
   .input:disabled,
   .input[readonly] {
     @apply cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500;

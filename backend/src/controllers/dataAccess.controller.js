@@ -26,11 +26,9 @@ const {
 } = require('../utils/response');
 const { parsePagination } = require('../utils/pagination');
 const { logActivity } = require('../utils/activity');
-const { grantRecords, revokeGrant, sharingConsentFor } = require('../services/partner-access');
+const { grantRecords, revokeGrant } = require('../services/partner-access');
+const { matchCooperatives } = require('../services/partner-access/match');
 const logger = require('../utils/logger');
-
-/** How many candidate records an administrator is shown at once. */
-const MAX_CANDIDATES = 200;
 
 /** Ceiling on one grant operation, so a mis-click cannot disclose the platform. */
 const MAX_GRANT_BATCH = 500;
@@ -66,12 +64,15 @@ async function createRequest(req, res) {
     requested_by: req.user.userId,
     purpose: req.body.purpose,
     criteria: {
-      scope: req.body.scope || 'farmer',
+      // Always cooperative. A request is answered with cooperatives and
+      // counts, never with a list of farmers, so there is no second
+      // shape for this flow to be in.
+      scope: 'cooperative',
+      farmersNeeded: req.body.farmersNeeded,
+      commodity: req.body.commodity,
+      grade: req.body.grade,
       states: req.body.states || [],
       lgas: req.body.lgas || [],
-      crops: req.body.crops || [],
-      minTier: req.body.minTier || null,
-      maxRecords: req.body.maxRecords || null,
     },
   };
 
@@ -105,7 +106,54 @@ async function listMyRequests(req, res) {
     .range(from, to);
   if (error) throw error;
 
-  return paginated(res, (data || []).map(shapeRequest), { page, pageSize, total: count || 0 });
+  /*
+   * What each answered request actually produced.
+   *
+   * Without this the partner sees "Approved" and has to go and work out
+   * for themselves which cooperatives appeared in their directory as a
+   * result — the end of the flow is the one part they cannot see.
+   *
+   * Cooperative name, location and size only. The farmers behind the
+   * numbers are not disclosed by an approval; that is a conversation
+   * between the partner and the cooperative.
+   */
+  const rows = data || [];
+  const byRequest = new Map();
+
+  if (rows.length) {
+    const { data: grants, error: grantErr } = await sb
+      .from('partner_data_grants')
+      .select('request_id, entity_id, expires_at, cooperatives:entity_id (id, public_id, name, state, lga, primary_crop, total_members)')
+      .eq('partner_id', partnerId)
+      .eq('scope', 'cooperative')
+      .is('revoked_at', null)
+      .in('request_id', rows.map((r) => r.id));
+    if (grantErr) throw grantErr;
+
+    for (const g of grants || []) {
+      if (!g.request_id) continue;
+      const coop = Array.isArray(g.cooperatives) ? g.cooperatives[0] : g.cooperatives;
+      if (!coop) continue;
+      if (!byRequest.has(g.request_id)) byRequest.set(g.request_id, []);
+      byRequest.get(g.request_id).push({
+        id: coop.id,
+        publicId: coop.public_id,
+        name: coop.name,
+        state: coop.state,
+        lga: coop.lga,
+        commodity: coop.primary_crop,
+        totalMembers: coop.total_members ?? 0,
+        expiresAt: g.expires_at,
+      });
+    }
+  }
+
+  const shaped = rows.map((row) => ({
+    ...shapeRequest(row),
+    cooperatives: byRequest.get(row.id) || [],
+  }));
+
+  return paginated(res, shaped, { page, pageSize, total: count || 0 });
 }
 
 // ───────────────────────────────────────────────── admin side
@@ -138,114 +186,50 @@ async function listRequests(req, res) {
  * be granted and why — hiding them would leave an administrator wondering
  * why a cooperative of 60 shows 41 names.
  */
+/**
+ * GET /admin/data-requests/:requestId/candidates
+ *
+ * Answers the request at COOPERATIVE level: which cooperatives hold
+ * farmers matching the commodity, grade and location, and how many each
+ * holds.
+ *
+ * It does not return farmers. Not their names, not their ids, not a
+ * count of one. A partner asking "do you have 200 Soya Bean farmers in
+ * Nasarawa?" is entitled to an answer about cooperatives and numbers; the
+ * farmers behind those numbers are not disclosed by asking, and an
+ * administrator does not need to see them to decide. The matcher reads
+ * only `id`, `cooperative_id` and `credit_tier` from the farmers table,
+ * so there is nothing identifying for this endpoint to leak.
+ */
 async function requestCandidates(req, res) {
   const sb = supabaseAdmin();
 
   const { data: request, error } = await sb
     .from('partner_data_requests')
-    .select('*')
+    .select('*, partners(id, organization_name, org_type)')
     .eq('id', req.params.requestId)
     .maybeSingle();
   if (error) throw error;
   if (!request) return notFound(res, 'Request not found');
 
-  const criteria = request.criteria || {};
-  const scope = criteria.scope === 'cooperative' ? 'cooperative' : 'farmer';
+  const match = await matchCooperatives(sb, request.criteria || {});
 
-  const candidates =
-    scope === 'farmer'
-      ? await farmerCandidates(sb, criteria)
-      : await cooperativeCandidates(sb, criteria);
+  // What was already disclosed for this request, so reopening a decided
+  // request shows what happened rather than an empty selection.
+  const { data: granted, error: grantErr } = await sb
+    .from('partner_data_grants')
+    .select('entity_id, scope, revoked_at')
+    .eq('request_id', request.id);
+  if (grantErr) throw grantErr;
 
   return ok(res, {
     request: shapeRequest(request),
-    scope,
-    candidates,
-    eligible: candidates.filter((c) => c.eligible).length,
-    ineligible: candidates.filter((c) => !c.eligible).length,
+    scope: 'cooperative',
+    ...match,
+    grantedIds: (granted || []).filter((g) => !g.revoked_at).map((g) => g.entity_id),
+    eligible: match.cooperatives.filter((c) => c.eligible).length,
+    ineligible: match.cooperatives.filter((c) => !c.eligible).length,
   });
-}
-
-async function farmerCandidates(sb, criteria) {
-  let q = sb
-    .from('farmers')
-    .select(
-      'id, full_name, state, lga, cooperative_id, cooperatives(id, public_id, name), ' +
-        'credit_scores(final_credit_score, credit_tier, recommended_loan_status)'
-    );
-
-  if (criteria.states?.length) q = q.in('state', criteria.states);
-  if (criteria.lgas?.length) q = q.in('lga', criteria.lgas);
-
-  const { data, error } = await q
-    .order('full_name', { ascending: true })
-    .limit(Math.min(criteria.maxRecords || MAX_CANDIDATES, MAX_CANDIDATES));
-  if (error) throw error;
-
-  const tierOrder = { A: 4, B: 3, C: 2, D: 1 };
-  const minTier = criteria.minTier ? tierOrder[criteria.minTier] || 0 : 0;
-
-  const out = [];
-  for (const farmer of data || []) {
-    const score = Array.isArray(farmer.credit_scores) ? farmer.credit_scores[0] : farmer.credit_scores;
-    const tier = score?.credit_tier || null;
-
-    // Tier filtering happens here rather than in the query because an
-    // unscored farmer has no credit_scores row at all, and a database-level
-    // tier filter would drop them silently — when "this farmer is not yet
-    // scored" is exactly what an administrator needs to see before deciding.
-    if (minTier && (!tier || (tierOrder[tier] || 0) < minTier)) continue;
-
-    const consent = await sharingConsentFor(sb, farmer);
-    out.push({
-      id: farmer.id,
-      name: farmer.full_name,
-      cooperative: farmer.cooperatives?.name || null,
-      state: farmer.state,
-      lga: farmer.lga,
-      score: score?.final_credit_score ?? null,
-      tier,
-      loanStatus: score?.recommended_loan_status || null,
-      eligible: consent.allowed,
-      ineligibleReason: consent.allowed ? null : consent.reason,
-    });
-  }
-  return out;
-}
-
-async function cooperativeCandidates(sb, criteria) {
-  let q = sb
-    .from('cooperatives')
-    .select('id, name, state, lga, primary_crop, total_members, cooperative_credit_scores(average_score, cooperative_tier)');
-
-  if (criteria.states?.length) q = q.in('state', criteria.states);
-  if (criteria.lgas?.length) q = q.in('lga', criteria.lgas);
-
-  const { data, error } = await q
-    .order('name', { ascending: true })
-    .limit(Math.min(criteria.maxRecords || MAX_CANDIDATES, MAX_CANDIDATES));
-  if (error) throw error;
-
-  const out = [];
-  for (const coop of data || []) {
-    const score = Array.isArray(coop.cooperative_credit_scores)
-      ? coop.cooperative_credit_scores[0]
-      : coop.cooperative_credit_scores;
-    const consent = await sharingConsentFor(sb, { id: null, cooperative_id: coop.id });
-    out.push({
-      id: coop.id,
-      name: coop.name,
-      state: coop.state,
-      lga: coop.lga,
-      crop: coop.primary_crop,
-      members: coop.total_members ?? 0,
-      score: score?.average_score ?? null,
-      tier: score?.cooperative_tier || null,
-      eligible: consent.allowed,
-      ineligibleReason: consent.allowed ? null : consent.reason,
-    });
-  }
-  return out;
 }
 
 /**
@@ -297,7 +281,19 @@ async function decideRequest(req, res) {
     return badRequest(res, `Grant at most ${MAX_GRANT_BATCH} records at a time.`);
   }
 
-  const scope = request.criteria?.scope === 'cooperative' ? 'cooperative' : 'farmer';
+  /*
+   * Always cooperative scope.
+   *
+   * The candidates endpoint only ever offers cooperatives, so the ids in
+   * this body are cooperative ids. Reading the scope back out of the
+   * stored criteria would mean an old request saved with
+   * `scope: 'farmer'` granted FARMER-scope access to a list of
+   * cooperative ids — access to records that do not exist, or worse, to
+   * farmers whose ids happened to collide. Farmer-level disclosure still
+   * exists as its own deliberate admin action (`createGrants`); it is
+   * not something a request decision can reach by accident.
+   */
+  const scope = 'cooperative';
   const results = await grantRecords(sb, {
     partnerId: request.partner_id,
     scope,

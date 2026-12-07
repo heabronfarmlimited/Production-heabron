@@ -844,16 +844,40 @@ const signUrl = Joi.object({
 /** Tiers, written once. Used by both the request filter and the UI. */
 const CREDIT_TIERS = ['A', 'B', 'C', 'D'];
 
+/*
+ * What a partner asks for.
+ *
+ * Four of these are required because an administrator cannot answer the
+ * request without them. "Do you have farmers in Nasarawa?" has no answer;
+ * "do you have 200 Grade B or better Soya Bean farmers in Nasarawa?" has
+ * one, and it is the question the matcher is built to answer.
+ *
+ * `scope` is gone. It used to let a request ask for farmer-level
+ * candidates, which disclosed farmers to the administrator — and through
+ * the approval to the partner — before any decision had been made. This
+ * flow now matches cooperatives and returns counts. Farmer-level
+ * disclosure still exists as its own deliberate admin action.
+ */
 const createDataRequest = Joi.object({
   purpose: Joi.string().min(10).max(1000).required().messages({
     'string.min': 'Say what the records are for — an administrator decides on this.',
   }),
-  scope: Joi.string().valid('farmer', 'cooperative').default('farmer'),
-  states: Joi.array().items(Joi.string().max(60)).max(40).default([]),
+  farmersNeeded: Joi.number().integer().min(1).max(100000).required().messages({
+    'any.required': 'Say how many farmers you need.',
+  }),
+  commodity: Joi.string().trim().min(2).max(60).required().messages({
+    'any.required': 'Say which commodity, for example Soya Bean.',
+  }),
+  // A floor, not an exact match: a request for B is met by an A farmer,
+  // who is a better risk. The partner screen says "or better" so this is
+  // not read as an exact filter.
+  grade: Joi.string().valid(...CREDIT_TIERS).required().messages({
+    'any.required': 'Say which grade you need, or better.',
+  }),
+  states: Joi.array().items(Joi.string().max(60)).min(1).max(40).required().messages({
+    'array.min': 'Say where — at least one state.',
+  }),
   lgas: Joi.array().items(Joi.string().max(80)).max(100).default([]),
-  crops: Joi.array().items(Joi.string().max(60)).max(40).default([]),
-  minTier: Joi.string().valid(...CREDIT_TIERS).empty('').optional(),
-  maxRecords: Joi.number().integer().min(1).max(500).optional(),
 }).options({ stripUnknown: true });
 
 const decideDataRequest = Joi.object({

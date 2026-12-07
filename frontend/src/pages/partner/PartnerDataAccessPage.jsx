@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
@@ -8,7 +9,7 @@ import { Card, EmptyState, StatusPill } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Input';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, formatNumber } from '@/lib/utils';
 
 /**
  * Asking Heabron for records.
@@ -91,11 +92,50 @@ export default function PartnerDataAccessPage() {
             <li key={r.id}>
               <Card className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-base text-ink">{r.purpose}</p>
+                  {/* What was asked for, before why. The partner is
+                      checking whether this is the request they meant. */}
+                  <p className="text-base font-medium text-ink">{criteriaLine(r.criteria)}</p>
+                  <p className="mt-1 text-base text-slate-600">{r.purpose}</p>
                   <p className="mt-1 text-meta text-slate-500">
                     Sent {formatDateTime(r.createdAt)}
                     {r.decidedAt ? ` · answered ${formatDateTime(r.decidedAt)}` : ''}
                   </p>
+                  {/*
+                    * The end of the flow, where the partner can see it.
+                    * "Approved" on its own left them to work out which
+                    * cooperatives had appeared in their directory as a
+                    * result. Cooperative-level only — the farmers behind
+                    * the numbers are a conversation with the cooperative,
+                    * not something an approval hands over.
+                    */}
+                  {(r.cooperatives || []).length > 0 && (
+                    <div className="mt-3 rounded-md border border-forest-200 bg-forest-50/60 p-3">
+                      <p className="text-meta font-medium text-forest-800">
+                        {r.cooperatives.length} cooperative
+                        {r.cooperatives.length === 1 ? '' : 's'} released to you
+                      </p>
+                      <ul className="mt-1.5 space-y-1">
+                        {r.cooperatives.map((c) => (
+                          <li key={c.id} className="text-base text-ink">
+                            <span className="font-medium">{c.name}</span>
+                            <span className="text-slate-600">
+                              {' · '}
+                              {[c.lga, c.state].filter(Boolean).join(', ')}
+                              {c.commodity ? ` · ${c.commodity}` : ''}
+                              {` · ${formatNumber(c.totalMembers)} members`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <Link
+                        to="/partner/cooperatives"
+                        className="mt-2 inline-block text-base font-medium text-forest-700 hover:underline"
+                      >
+                        Open them in your directory
+                      </Link>
+                    </div>
+                  )}
+
                   {r.decisionNote && (
                     <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-base text-slate-700">
                       {r.decisionNote}
@@ -133,25 +173,59 @@ export default function PartnerDataAccessPage() {
   );
 }
 
+/**
+ * What a partner asks Heabron for.
+ *
+ * Five answers, four of them required, because an administrator cannot
+ * act on anything less. "Do you have farmers in Nasarawa?" has no answer.
+ * "Do you have 200 Grade A Soya Bean farmers in Nasarawa?" has one, and
+ * it is the question the matcher on the other side is built to answer.
+ *
+ * There is no "Farmers or Cooperatives" choice any more. A request is
+ * always answered with cooperatives and the number of matching farmers
+ * each holds — never with a list of named farmers, which used to put
+ * people's names in front of an administrator before any decision had
+ * been made.
+ */
+/**
+ * "200 Soya Bean farmers, Grade A or better, in Nasarawa."
+ *
+ * Reads the old request shape too (`crops`, `minTier`, `maxRecords`), so
+ * requests made before this screen changed do not render as a blank line.
+ */
+function criteriaLine(c = {}) {
+  const needed = c.farmersNeeded || c.maxRecords;
+  const commodity = c.commodity || (c.crops || [])[0];
+  const grade = c.grade || c.minTier;
+  const where = (c.states || []).join(', ');
+
+  const parts = [
+    needed ? `${formatNumber(needed)} farmers` : 'Farmers',
+    commodity || null,
+    grade ? `Grade ${grade}${grade === 'A' ? '' : ' or better'}` : null,
+    where || null,
+  ].filter(Boolean);
+
+  return parts.join(' · ');
+}
+
 function RequestDialog({ onClose, onSent }) {
   const [form, setForm] = useState({
     purpose: '',
-    scope: 'farmer',
+    farmersNeeded: '',
+    commodity: '',
+    grade: '',
     state: '',
-    crop: '',
-    minTier: '',
-    maxRecords: '',
   });
 
   const send = useMutation({
     mutationFn: () =>
       api.post('/partner/data-requests', {
         purpose: form.purpose.trim(),
-        scope: form.scope,
-        states: form.state ? [form.state] : [],
-        crops: form.crop.trim() ? [form.crop.trim()] : [],
-        minTier: form.minTier || undefined,
-        maxRecords: form.maxRecords ? Number(form.maxRecords) : undefined,
+        farmersNeeded: Number(form.farmersNeeded),
+        commodity: form.commodity.trim(),
+        grade: form.grade,
+        states: [form.state],
       }),
     onSuccess: () => {
       toast.success('Request sent to Heabron.');
@@ -161,58 +235,76 @@ function RequestDialog({ onClose, onSent }) {
   });
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const tooShort = form.purpose.trim().length < 10;
+
+  const needed = Number(form.farmersNeeded);
+  const incomplete =
+    form.purpose.trim().length < 10
+    || !Number.isFinite(needed) || needed < 1
+    || form.commodity.trim().length < 2
+    || !form.grade
+    || !form.state;
 
   return (
-    <Modal open onClose={onClose} title="Request records" size="md">
-      <Field
-        label="What do you need these records for?"
-        hint="An administrator reads this and decides on it. Be specific — it is the only thing they have to go on."
-      >
-        <Textarea
-          rows={3}
-          value={form.purpose}
-          onChange={set('purpose')}
-          placeholder="Assessing maize farmers in Benue for the 2027 input financing programme."
-        />
-      </Field>
+    <Modal open onClose={onClose} title="Request farmer data" size="md">
+      <p className="mb-4 max-w-prose text-base text-slate-600">
+        Heabron will match your request against cooperatives and send you the
+        ones that fit. You will see each cooperative, where it is, and how many
+        of its farmers match — not individual farmers.
+      </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field label="Records">
-          <Select value={form.scope} onChange={set('scope')}>
-            <option value="farmer">Farmers</option>
-            <option value="cooperative">Cooperatives</option>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="How many farmers do you need?" required>
+          <Input
+            type="number"
+            min="1"
+            value={form.farmersNeeded}
+            onChange={set('farmersNeeded')}
+            placeholder="200"
+          />
+        </Field>
+        <Field label="Commodity" required>
+          <Input
+            value={form.commodity}
+            onChange={set('commodity')}
+            placeholder="Soya Bean"
+          />
+        </Field>
+        <Field
+          label="Grade needed"
+          required
+          hint="A floor, not an exact match — a better-graded farmer still counts."
+        >
+          <Select value={form.grade} onChange={set('grade')}>
+            <option value="">Choose a grade</option>
+            <option value="A">Grade A</option>
+            <option value="B">Grade B or better</option>
+            <option value="C">Grade C or better</option>
+            <option value="D">Grade D or better</option>
           </Select>
         </Field>
-        <Field label="State">
+        <Field label="Location" required>
           <Select value={form.state} onChange={set('state')}>
-            <option value="">Anywhere</option>
-            {NIGERIAN_STATES.map((s) => (
-              <option key={s} value={s}>
-                {s}
+            <option value="">Choose a state</option>
+            {NIGERIAN_STATES.map((st) => (
+              <option key={st} value={st}>
+                {st}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Crop">
-          <Input value={form.crop} onChange={set('crop')} placeholder="Any crop" />
-        </Field>
-        <Field label="Minimum grade">
-          <Select value={form.minTier} onChange={set('minTier')}>
-            <option value="">Any grade</option>
-            <option value="A">A only</option>
-            <option value="B">B or better</option>
-            <option value="C">C or better</option>
-          </Select>
-        </Field>
-        <Field label="How many at most" hint="Up to 500.">
-          <Input
-            type="number"
-            min="1"
-            max="500"
-            value={form.maxRecords}
-            onChange={set('maxRecords')}
-            placeholder="50"
+      </div>
+
+      <div className="mt-4">
+        <Field
+          label="What do you need them for?"
+          required
+          hint="An administrator reads this and decides on it. Be specific — it is the only thing they have to go on."
+        >
+          <Textarea
+            rows={3}
+            value={form.purpose}
+            onChange={set('purpose')}
+            placeholder="Underwriting an input financing programme for the 2027 soya season."
           />
         </Field>
       </div>
@@ -221,7 +313,7 @@ function RequestDialog({ onClose, onSent }) {
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={tooShort} loading={send.isPending} onClick={() => send.mutate()}>
+        <Button disabled={incomplete} loading={send.isPending} onClick={() => send.mutate()}>
           Send request
         </Button>
       </div>

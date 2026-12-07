@@ -61,6 +61,7 @@ const initial = {
   loading: true,
   isAdmin: false,
   isPartner: false,
+  isResearcher: false,
   mustChangePassword: false,
 };
 
@@ -75,6 +76,11 @@ function roleFlags(user) {
   return {
     isAdmin: ADMIN_ROLES.includes(role),
     isPartner: PARTNER_ROLES.includes(role),
+    // A researcher reaches the portal as soon as they have signed in.
+    // Whether their application is approved is a separate question the
+    // portal asks the API, because the answer changes without the token
+    // changing — an approval does not re-issue anybody's session.
+    isResearcher: role === 'researcher',
   };
 }
 
@@ -122,6 +128,26 @@ export const useAuth = create((set) => ({
       loading: false,
     });
     return data;
+  },
+
+  /**
+   * Adopt a session the API just returned.
+   *
+   * Registration verifies an OTP and gets tokens back without going
+   * through `login`, and without this the new researcher would be handed
+   * a session the app does not know about and bounced to the sign-in
+   * page they just came from.
+   */
+  setSession: (data) => {
+    if (!data?.accessToken || !data?.refreshToken) return;
+    setTokens(data);
+    set({
+      user: data.user,
+      partner: normalizePartner(data.partner),
+      ...roleFlags(data.user),
+      mustChangePassword: !!data.user?.mustChangePassword,
+      loading: false,
+    });
   },
 
   logout: async () => {

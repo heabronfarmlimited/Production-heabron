@@ -193,7 +193,7 @@ export function Skeleton({ className }) {
  * label above the number and an icon tile beside it; the icon said nothing
  * the label did not.
  */
-export function MetricCard({ label, value, sub, tone = 'default', to, onClick }) {
+export function MetricCard({ label, value, sub, tone = 'default', to, onClick, icon: Glyph }) {
   const navigate = useNavigateSafe();
   const clickable = Boolean(to || onClick);
 
@@ -234,6 +234,20 @@ export function MetricCard({ label, value, sub, tone = 'default', to, onClick })
         clickable && 'cursor-pointer hover:border-forest-300'
       )}
     >
+      {/* Optional, and placed where it cannot push the figure around:
+          absolutely positioned, so a card with an icon and one without
+          line up on the same grid. Decorative — the label already says
+          what the number is — so it is hidden from assistive tech. */}
+      {Glyph && !clickable && (
+        <Glyph
+          aria-hidden="true"
+          strokeWidth={1.75}
+          className={cn(
+            'absolute right-4 top-4 size-5',
+            tone === 'primary' ? 'text-forest-100' : tone === 'alert' ? 'text-rust-400' : 'text-slate-400'
+          )}
+        />
+      )}
       <p
         className={cn(
           'font-display text-figure font-bold tabular-nums',

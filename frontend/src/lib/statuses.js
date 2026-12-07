@@ -102,6 +102,23 @@ export const STATUS_LABELS = Object.freeze({
     'cancelled',
   ]),
   processor_payment_kind: Object.freeze(['advance', 'balance']),
+  // The researcher portal (migrations 027-028).
+  researcher_status: Object.freeze([
+    'draft', 'submitted', 'pending_review', 'more_info', 'approved', 'rejected', 'suspended',
+  ]),
+  research_access_class: Object.freeze(['open_aggregate', 'restricted', 'protected']),
+  research_aggregation: Object.freeze(['national', 'state', 'lga', 'cooperative', 'record']),
+  research_request_status: Object.freeze([
+    'submitted', 'under_review', 'more_info', 'approved', 'partially_approved', 'rejected', 'withdrawn',
+  ]),
+  research_grant_status: Object.freeze(['active', 'suspended', 'expired', 'revoked']),
+  research_query_status: Object.freeze([
+    'draft', 'previewed', 'awaiting_payment', 'paid', 'executing', 'completed', 'failed', 'cancelled',
+  ]),
+  research_invoice_status: Object.freeze([
+    'draft', 'awaiting_payment', 'paid', 'institutional', 'void', 'failed',
+  ]),
+  research_project_status: Object.freeze(['active', 'completed', 'archived']),
 });
 
 /**

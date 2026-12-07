@@ -79,6 +79,13 @@ export const NAV_ADMIN = [
     ],
   },
   {
+    // Its own group rather than an item under Partners: a researcher is
+    // not a counterparty, buys aggregates by the record, and is reviewed
+    // on entirely different evidence.
+    group: 'Research',
+    items: [{ to: '/admin/research', label: 'Researchers', icon: 'Microscope' }],
+  },
+  {
     group: 'Governance',
     items: [
       { to: '/admin/change-requests', label: 'Change requests', icon: 'GitPullRequest' },
@@ -250,6 +257,51 @@ export function partnerNav(orgType, orgRole) {
       items: section.items.filter((item) => !item.roles || item.roles.includes(role)),
     }))
     .filter((section) => section.items.length > 0);
+}
+
+/**
+ * The researcher sidebar.
+ *
+ * Two shapes, not one with things greyed out. Before approval there is a
+ * single thing a researcher can do, and a nav listing six items that all
+ * answer 403 teaches them nothing except that the product is broken.
+ */
+export function researcherNav(approved) {
+  if (!approved) {
+    return [
+      {
+        items: [
+          { to: '/researcher/application', label: 'Your application', icon: 'FileCheck', end: true },
+        ],
+      },
+    ];
+  }
+
+  return [
+    { items: [{ to: '/researcher', label: 'Dashboard', icon: 'LayoutDashboard', end: true }] },
+    {
+      group: 'Data',
+      items: [
+        { to: '/researcher/catalogue', label: 'Catalogue', icon: 'Database' },
+        { to: '/researcher/access-requests', label: 'Access requests', icon: 'FileCheck' },
+        { to: '/researcher/query', label: 'Query builder', icon: 'FileSearch' },
+      ],
+    },
+    {
+      group: 'Your work',
+      items: [
+        { to: '/researcher/projects', label: 'Projects', icon: 'FolderOpen' },
+        { to: '/researcher/billing', label: 'Queries and billing', icon: 'Receipt' },
+      ],
+    },
+    {
+      group: 'Account',
+      items: [
+        { to: '/researcher/application', label: 'Your application', icon: 'UserCheck' },
+        { to: '/researcher/terms', label: 'Research terms', icon: 'BookOpen' },
+      ],
+    },
+  ];
 }
 
 /** What each partner type's decision-maker is called in their own trade. */

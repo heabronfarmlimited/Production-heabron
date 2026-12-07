@@ -38,6 +38,11 @@ import {
   ClipboardList,
   Boxes,
   FileText,
+  Microscope,
+  Database,
+  FileSearch,
+  FolderOpen,
+  BookOpen,
   SlidersHorizontal,
 } from 'lucide-react';
 
@@ -60,7 +65,7 @@ const NAV_ICONS = {
   Banknote, Building2, BarChart3, Wallet, History, Settings, Search, PieChart,
   AlertTriangle, Receipt, GitPullRequest, FileSignature, Truck, KeyRound, Copy,
   ShieldCheck, FileWarning, Package, ClipboardList, Boxes, SlidersHorizontal,
-  FileText,
+  FileText, Microscope, Database, FileSearch, FolderOpen, BookOpen,
 };
 
 /**

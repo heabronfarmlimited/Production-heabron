@@ -9,6 +9,18 @@ import { NAV_ADMIN, partnerNav, orgRoleAllows, ORG_ROLE_LABELS } from '@/lib/bra
 import LoginPage from '@/pages/auth/LoginPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
 import ChangePasswordPage from '@/pages/auth/ChangePasswordPage';
+import WelcomePage from '@/pages/auth/WelcomePage';
+import ResearcherRegisterPage from '@/pages/researcher/ResearcherRegisterPage';
+import ResearcherApplicationPage from '@/pages/researcher/ResearcherApplicationPage';
+import ResearcherDashboardPage from '@/pages/researcher/ResearcherDashboardPage';
+import ResearcherTermsPage from '@/pages/researcher/ResearcherTermsPage';
+import ResearcherCataloguePage from '@/pages/researcher/ResearcherCataloguePage';
+import ResearcherProjectsPage from '@/pages/researcher/ResearcherProjectsPage';
+import ResearcherRequestsPage from '@/pages/researcher/ResearcherRequestsPage';
+import ResearcherQueryPage from '@/pages/researcher/ResearcherQueryPage';
+import ResearcherBillingPage, { ResearcherPaymentReturnPage } from '@/pages/researcher/ResearcherBillingPage';
+import AdminResearchPage from '@/pages/admin/AdminResearchPage';
+import ResearcherShell from '@/pages/researcher/ResearcherShell';
 
 import AdminDashboardPage from '@/pages/admin/AdminDashboardPage';
 import AgentsPage from '@/pages/admin/AgentsPage';
@@ -208,13 +220,42 @@ function RequireOrgRole({ path, children }) {
   );
 }
 
-function RootRedirect() {
-  const { user, loading, isAdmin, isPartner, mustChangePassword } = useAuth();
+/**
+ * A signed-in researcher.
+ *
+ * Only the role is checked here, not whether their application was
+ * approved — a researcher waiting on a decision has to be able to reach
+ * the portal to read it. What they may actually *do* is gated by the API
+ * on every call, and by the shell below, which shows a pending
+ * researcher their application and nothing else.
+ */
+function RequireResearcher({ children }) {
+  const { user, loading, isResearcher, isAdmin, isPartner, mustChangePassword } = useAuth();
+  const location = useLocation();
   if (loading) return <Spinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (mustChangePassword && location.pathname !== '/change-password') {
+    return <Navigate to="/change-password" replace />;
+  }
+  if (!isResearcher) {
+    if (isAdmin) return <Navigate to="/admin" replace />;
+    if (isPartner) return <Navigate to="/partner" replace />;
+    return <NoAccess role={user.role} />;
+  }
+  return children;
+}
+
+function RootRedirect() {
+  const { user, loading, isAdmin, isPartner, isResearcher, mustChangePassword } = useAuth();
+  if (loading) return <Spinner />;
+  // Not signed in: the welcome page, which is where the three access
+  // paths live. Sending a visitor straight to a login box hides the fact
+  // that a researcher can register at all.
+  if (!user) return <Navigate to="/welcome" replace />;
   if (mustChangePassword) return <Navigate to="/change-password" replace />;
   if (isAdmin) return <Navigate to="/admin" replace />;
   if (isPartner) return <Navigate to="/partner" replace />;
+  if (isResearcher) return <Navigate to="/researcher" replace />;
   return <Navigate to="/login" replace />;
 }
 
@@ -230,9 +271,36 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
 
+      <Route path="/welcome" element={<WelcomePage />} />
+      <Route path="/researcher/register" element={<ResearcherRegisterPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />
+
+      {/* Researcher shell.
+          The nav is built per-researcher rather than being a constant:
+          until an application is approved there is exactly one thing to
+          do, and showing a catalogue that answers 403 would be a menu of
+          dead ends. */}
+      <Route
+        path="/researcher"
+        element={
+          <RequireResearcher>
+            <ResearcherShell />
+          </RequireResearcher>
+        }
+      >
+        <Route index element={<ResearcherDashboardPage />} />
+        <Route path="application" element={<ResearcherApplicationPage />} />
+        <Route path="terms" element={<ResearcherTermsPage />} />
+        <Route path="catalogue" element={<ResearcherCataloguePage />} />
+        <Route path="projects" element={<ResearcherProjectsPage />} />
+        <Route path="access-requests" element={<ResearcherRequestsPage />} />
+        <Route path="query" element={<ResearcherQueryPage />} />
+        <Route path="queries" element={<ResearcherBillingPage />} />
+        <Route path="billing" element={<ResearcherBillingPage />} />
+        <Route path="payments/:invoiceId" element={<ResearcherPaymentReturnPage />} />
+      </Route>
 
       {/* Admin shell */}
       <Route
@@ -274,6 +342,7 @@ export default function App() {
         <Route path="wallets" element={<WalletsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="notifications" element={<NotificationsPage audience="admin" />} />
+        <Route path="research" element={<AdminResearchPage />} />
         <Route path="settings" element={<SettingsPage />} />
         {/* An unknown /admin/* path used to fall through to the global
             catch-all and bounce out of the portal entirely. */}

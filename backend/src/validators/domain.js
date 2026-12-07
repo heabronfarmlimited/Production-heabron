@@ -862,23 +862,63 @@ const createDataRequest = Joi.object({
   purpose: Joi.string().min(10).max(1000).required().messages({
     'string.min': 'Say what the records are for — an administrator decides on this.',
   }),
-  farmersNeeded: Joi.number().integer().min(1).max(100000).required().messages({
-    'any.required': 'Say how many farmers you need.',
-  }),
-  commodity: Joi.string().trim().min(2).max(60).required().messages({
-    'any.required': 'Say which commodity, for example Soya Bean.',
-  }),
+
+  // --- what the current partner screen sends --------------------------
+  farmersNeeded: Joi.number().integer().min(1).max(100000),
+  commodity: Joi.string().trim().min(2).max(60),
   // A floor, not an exact match: a request for B is met by an A farmer,
   // who is a better risk. The partner screen says "or better" so this is
   // not read as an exact filter.
-  grade: Joi.string().valid(...CREDIT_TIERS).required().messages({
-    'any.required': 'Say which grade you need, or better.',
-  }),
-  states: Joi.array().items(Joi.string().max(60)).min(1).max(40).required().messages({
-    'array.min': 'Say where — at least one state.',
-  }),
+  grade: Joi.string().valid(...CREDIT_TIERS),
+  states: Joi.array().items(Joi.string().max(60)).max(40),
   lgas: Joi.array().items(Joi.string().max(80)).max(100).default([]),
-}).options({ stripUnknown: true });
+
+  /*
+   * --- what the PREVIOUS partner screen sends -------------------------
+   *
+   * The API and the web app are separate deployments, so for a while
+   * after an API release the browser is still running the old bundle —
+   * and a user with the page already open keeps running it until they
+   * reload. Requiring the new field names outright made every one of
+   * those requests fail validation with a 422 and no way for the partner
+   * to tell why.
+   *
+   * These are accepted and normalised below. They are not deprecated
+   * aliases to keep for ever: once the web app has been on the new names
+   * for a release or two, they can go.
+   */
+  scope: Joi.string().valid('farmer', 'cooperative'),
+  crops: Joi.array().items(Joi.string().max(60)).max(40),
+  minTier: Joi.string().valid(...CREDIT_TIERS).empty(''),
+  maxRecords: Joi.number().integer().min(1).max(100000),
+})
+  .custom((value, helpers) => {
+    // Normalise onto the new names, old ones only filling a gap.
+    const out = {
+      purpose: value.purpose,
+      farmersNeeded: value.farmersNeeded ?? value.maxRecords ?? null,
+      commodity: value.commodity ?? (value.crops || [])[0] ?? null,
+      grade: value.grade ?? value.minTier ?? null,
+      states: value.states ?? [],
+      lgas: value.lgas ?? [],
+    };
+
+    // Whichever names were used, a request still has to say how many, of
+    // what, at what grade and where — an administrator cannot answer it
+    // otherwise. The message names the field in the words the partner
+    // sees on screen, not the field name in the payload.
+    const missing = [];
+    if (!out.farmersNeeded) missing.push('how many farmers you need');
+    if (!out.commodity) missing.push('which commodity');
+    if (!out.grade) missing.push('which grade');
+    if (!out.states.length) missing.push('which state');
+    if (missing.length) {
+      return helpers.message(`Please say ${missing.join(', ')}.`);
+    }
+
+    return out;
+  })
+  .options({ stripUnknown: true });
 
 const decideDataRequest = Joi.object({
   decision: Joi.string().valid('approve', 'decline').required(),

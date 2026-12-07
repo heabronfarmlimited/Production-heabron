@@ -17,6 +17,35 @@ api.interceptors.request.use((config) => {
 
 let refreshInflight = null;
 
+/** Serverless answers these while starting up, redeploying or over capacity. */
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
+/**
+ * Say what happened in words the person can act on.
+ *
+ * "timeout of 30000ms exceeded" and "Request failed with status code 503"
+ * are axios's words for the developer. They tell someone using the
+ * product nothing about whether to wait, retry, or call support.
+ */
+function friendly(msg, err) {
+  if (err?.code === 'ECONNABORTED' || /timeout of \d+ms/i.test(msg)) {
+    return 'That took too long to answer. It may just be busy — try again in a moment.';
+  }
+  if (err?.code === 'ERR_NETWORK') {
+    return 'Could not reach Heabron. Check your connection and try again.';
+  }
+  if (TRANSIENT_STATUSES.has(err?.response?.status)) {
+    return 'Heabron is briefly unavailable. Please try again in a moment.';
+  }
+  if (err?.response?.status === 422) {
+    return msg || 'Some details were not accepted. Check the form and try again.';
+  }
+  if (err?.response?.status >= 500) {
+    return 'Something went wrong at our end. Nothing you did caused it.';
+  }
+  return msg;
+}
+
 // Auto-refresh on 401
 api.interceptors.response.use(
   (res) => res,
@@ -52,10 +81,44 @@ api.interceptors.response.use(
         return Promise.reject(refreshErr);
       }
     }
-    // Surface API errors as toasts unless the caller opted out
+    /*
+     * One retry for a read that failed in a way that is usually transient.
+     *
+     * The API runs as serverless functions, which answer 502/503/504 while
+     * an instance is starting, being replaced, or briefly over capacity —
+     * and a cold start can outlast the timeout below. None of that means
+     * the request was wrong, and all of it clears on a second attempt a
+     * moment later.
+     *
+     * GET only. Retrying a POST could create a second data request, a
+     * second grant or a second payment; a 503 does not say whether the
+     * first one was applied, so anything that writes is left to the
+     * caller.
+     */
+    const transient = TRANSIENT_STATUSES.has(err.response?.status)
+      || err.code === 'ECONNABORTED'
+      || err.code === 'ERR_NETWORK';
+    const method = (original?.method || 'get').toLowerCase();
+    if (transient && original && method === 'get' && !original._transientRetry) {
+      original._transientRetry = true;
+      await new Promise((resolve) => { setTimeout(resolve, 1200); });
+      return api(original);
+    }
+
+    /*
+     * Surface API errors as toasts unless the caller opted out.
+     *
+     * `silentError` matters most for the things that poll in the
+     * background — the notification bell runs every twenty seconds on
+     * every page. When the API was slow, those polls produced "timeout of
+     * 30000ms exceeded" toasts over whatever the person was actually
+     * doing, which reads as the page they are on being broken rather than
+     * a background check being late. Nobody can act on a failed poll, so
+     * it should not interrupt them.
+     */
     if (!original?.silentError) {
       const msg = err.response?.data?.error?.message || err.message || 'Something went wrong';
-      toast.error(msg);
+      toast.error(friendly(msg, err));
     }
     return Promise.reject(err);
   }

@@ -341,6 +341,18 @@ test('matching a request never reads a farmer-identifying column', () => {
     'the matcher reads a farmer column it does not need',
   );
 
+  // Farmer columns are also reached through the embed, which is the
+  // easier place to add one without noticing.
+  const embeds = [...match.matchAll(/farmers!inner\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.ok(embeds.length >= 1, 'the commodity join has gone');
+  for (const e of embeds) {
+    assert.strictEqual(
+      e.replace(/\s/g, ''),
+      'id,cooperative_id,credit_tier,state,lga',
+      'the embed reads a farmer column it does not need',
+    );
+  }
+
   for (const pii of ['full_name', 'phone', 'nin', 'bvn', 'date_of_birth', 'address', 'gps']) {
     assert.ok(!match.includes(pii), `the matcher references ${pii}`);
   }
@@ -397,14 +409,67 @@ test('a request says how many farmers, of what, at what grade, and where', () =>
 });
 
 test('a grade is a floor, so a better farmer still counts', () => {
-  const { TIER_ORDER } = require('../src/services/partner-access/match');
+  const { TIER_ORDER, gradesAtOrAbove } = require('../src/services/partner-access/match');
   assert.ok(TIER_ORDER.A > TIER_ORDER.B, 'A must outrank B');
   assert.ok(TIER_ORDER.B > TIER_ORDER.C && TIER_ORDER.C > TIER_ORDER.D);
 
-  const match = fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8');
-  // `< floor` keeps A for a B request. `!== floor` would drop it.
-  assert.match(match, /TIER_ORDER\[farmer\.credit_tier\] \|\| 0\) < floor/,
-    'the grade filter is no longer "this grade or better"');
+  /*
+   * The filter runs in the DATABASE now, as a set of acceptable grades,
+   * so the behaviour is asserted on that set rather than on the shape of
+   * a JavaScript comparison. A request for B must accept an A farmer,
+   * who is a better risk, and must not accept a C.
+   */
+  assert.deepStrictEqual(gradesAtOrAbove('B').sort(), ['A', 'B'],
+    'a Grade B request no longer accepts a Grade A farmer');
+  assert.deepStrictEqual(gradesAtOrAbove('A').sort(), ['A']);
+  assert.deepStrictEqual(gradesAtOrAbove('C').sort(), ['A', 'B', 'C']);
+  assert.deepStrictEqual(gradesAtOrAbove('D').sort(), ['A', 'B', 'C', 'D']);
+
+  // No grade asked for: no filter at all, rather than a filter matching
+  // nothing — which would silently return zero cooperatives.
+  assert.strictEqual(gradesAtOrAbove(null), null);
+  assert.strictEqual(gradesAtOrAbove(''), null);
+});
+
+test('the matcher filters in the database, not by reading the table', () => {
+  /*
+   * The first version read every farmer in the requested states and every
+   * farm profile growing the commodity ANYWHERE, then intersected them in
+   * JavaScript. On real data that is hundreds of sequential pages and a
+   * request that times out before it answers — which is what happened.
+   *
+   * `farm_profiles.farmer_id` references `farmers.id`, so the join and
+   * all three filters belong in one query.
+   */
+  const match = withoutComments(
+    fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8'),
+  );
+  assert.match(match, /farmers!inner\(/, 'the join is no longer pushed to the database');
+  assert.match(match, /maxRows: MAX_FARMER_ROWS/, 'the row cap is gone');
+  assert.ok(/MAX_FARMER_ROWS = \d+/.test(match), 'MAX_FARMER_ROWS is not defined');
+
+  const cap = Number(match.match(/MAX_FARMER_ROWS = (\d+)/)[1]);
+  assert.ok(cap > 0 && cap <= 50000, `the cap is ${cap}, which cannot finish inside a request`);
+
+  // Consent must not be fetched one cooperative at a time.
+  assert.ok(!/for \(const coop of coops[\s\S]{0,400}await sharingConsentFor/.test(match),
+    'consent is being fetched per cooperative again');
+  assert.match(match, /cooperativeConsent\(sb, ids\)/, 'the batched consent lookup is gone');
+});
+
+test('a farmer with several plots of the same crop is counted once', () => {
+  /*
+   * The commodity join returns a row per FARM PROFILE. A farmer with
+   * three rice plots would otherwise add three to their cooperative's
+   * number, and the total offered to a partner would be plots, not
+   * people. Verified live against PostgREST: a cooperative of 70 farmers,
+   * ten of them holding two soya plots each, counts 70 — not 80.
+   */
+  const match = withoutComments(
+    fs.readFileSync(path.join(ROOT, 'src/services/partner-access/match.js'), 'utf8'),
+  );
+  assert.match(match, /byFarmer/, 'the de-duplication map has gone');
+  assert.match(match, /!byFarmer\.has\(farmer\.id\)/, 'rows are no longer de-duplicated by farmer');
 });
 
 test('coverage counts only what can actually be disclosed', () => {

@@ -32,16 +32,13 @@ const logger = require('../../utils/logger');
 async function recipient(sb, researcherId) {
   const { data, error } = await sb
     .from('researcher_profiles')
-    .select('id, user_id, public_id, institution, profiles:user_id (full_name, email)')
+    .select('id, user_id, public_id, institution')
     .eq('id', researcherId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
 
-  // PostgREST returns an embedded one-to-one as an object, but as an array
-  // when it cannot prove the relationship is unique. Handle both rather
-  // than trusting one shape and reading `undefined.full_name`.
-  const p = Array.isArray(data.profiles) ? data.profiles[0] : data.profiles;
+  const p = await accountFor(sb, data.user_id);
   return {
     researcherId: data.id,
     userId: data.user_id,
@@ -50,6 +47,34 @@ async function recipient(sb, researcherId) {
     fullName: p?.full_name || '',
     email: p?.email || '',
   };
+}
+
+/**
+ * The profile row behind an auth user.
+ *
+ * TWO QUERIES, NOT AN EMBED. `researcher_profiles.user_id` references
+ * `auth.users(id)`, not `public.profiles`, so PostgREST has no foreign
+ * key to follow and `profiles:user_id (...)` fails the whole request with
+ * PGRST200.
+ *
+ * That is exactly what it did. And because every function below catches
+ * and logs rather than throwing — so that a decision which was made and
+ * audited is never undone by a mail failure — the error never surfaced.
+ * Approvals were recorded correctly and no researcher was ever told.
+ * A silent failure is the reason this is now two plain queries.
+ *
+ * The same trap is noted in admin.agents.controller.js, where embedding
+ * profiles through user_roles made agents vanish from the list.
+ */
+async function accountFor(sb, userId) {
+  if (!userId) return null;
+  const { data, error } = await sb
+    .from('profiles')
+    .select('user_id, full_name, email')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
 }
 
 /** Write the in-app row. Never throws. */
@@ -285,12 +310,24 @@ async function termsPublished({ version }) {
     const sb = supabaseAdmin();
     const { data, error } = await sb
       .from('researcher_profiles')
-      .select('id, user_id, profiles:user_id (full_name, email)')
+      .select('id, user_id')
       .eq('status', 'approved');
     if (error) throw error;
 
+    // One query for every account, rather than one per researcher.
+    const ids = (data || []).map((r) => r.user_id).filter(Boolean);
+    const accounts = new Map();
+    if (ids.length) {
+      const { data: rows, error: accErr } = await sb
+        .from('profiles')
+        .select('user_id, full_name, email')
+        .in('user_id', ids);
+      if (accErr) throw accErr;
+      for (const row of rows || []) accounts.set(row.user_id, row);
+    }
+
     for (const row of data || []) {
-      const p = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+      const p = accounts.get(row.user_id) || null;
       // Sequential on purpose. This runs once when an administrator
       // publishes terms, and a burst of parallel sends is the fastest way
       // to meet a provider's rate limit.

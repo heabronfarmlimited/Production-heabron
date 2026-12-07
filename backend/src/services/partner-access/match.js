@@ -34,7 +34,7 @@
  */
 
 const { fetchAllRows } = require('../../utils/pagination');
-const { sharingConsentFor } = require('./index');
+const consentRules = require('../consent/rules');
 
 /** A -> 4 down to D -> 1, so "this grade or better" is one comparison. */
 const TIER_ORDER = { A: 4, B: 3, C: 2, D: 1 };
@@ -63,28 +63,118 @@ function readCriteria(criteria = {}) {
   };
 }
 
-/**
- * Farmer ids whose primary OR secondary crop is the commodity.
+/** Grades at or above the requested floor, for a database-side filter. */
+function gradesAtOrAbove(grade) {
+  const floor = TIER_ORDER[grade] || 0;
+  if (!floor) return null;
+  return Object.keys(TIER_ORDER).filter((t) => TIER_ORDER[t] >= floor);
+}
+
+/*
+ * How many farmer rows one request may pull before it stops and says so.
  *
- * Two queries rather than one: the commodity can sit in `crop_type` or
- * inside the `secondary_crops` array, and PostgREST cannot express that
- * disjunction across a scalar and an array column in a single filter
- * without a view. Two reads and a union is clearer than a clever one.
+ * `fetchAllRows` defaults to 200,000, which at a page a time is hundreds
+ * of sequential round trips — comfortably past the 30-second client
+ * timeout, and the request fails with no partial answer at all. A
+ * matching request is a counting job: 25,000 farmers is far more than any
+ * real request needs, and stopping there with `truncated: true` tells the
+ * administrator the counts are a floor rather than silently hanging.
  */
-async function farmerIdsGrowing(sb, commodity) {
-  const ids = new Set();
+const MAX_FARMER_ROWS = 25000;
 
-  const primary = await fetchAllRows(() =>
-    sb.from('farm_profiles').select('farmer_id').ilike('crop_type', commodity));
+/**
+ * Farmers matching commodity, location and grade — counted per cooperative.
+ *
+ * The filtering is done BY THE DATABASE, not in JavaScript. The first
+ * version of this read every farmer in the requested states and every
+ * farm profile growing the commodity anywhere in the country, then
+ * intersected the two sets here. On real data that is minutes of
+ * sequential paging and a request that times out before it answers.
+ *
+ * `farm_profiles.farmer_id` references `farmers.id`, so PostgREST can
+ * join them with `!inner` and apply the state, LGA and grade filters
+ * across the join in one query.
+ *
+ * Still only three farmer columns: id, cooperative_id, credit_tier.
+ */
+async function matchingFarmerRows(sb, criteria) {
+  const grades = gradesAtOrAbove(criteria.grade);
+
+  const applyFarmerFilters = (q, prefix) => {
+    const col = (name) => (prefix ? `${prefix}.${name}` : name);
+    let out = q;
+    if (criteria.states.length) out = out.in(col('state'), criteria.states);
+    if (criteria.lgas.length) out = out.in(col('lga'), criteria.lgas);
+    if (grades) out = out.in(col('credit_tier'), grades);
+    return out;
+  };
+
+  // No commodity asked for (only possible on an older request): the
+  // farmers table alone, still bounded by location and grade.
+  if (!criteria.commodity) {
+    const res = await fetchAllRows(
+      () => applyFarmerFilters(sb.from('farmers').select('id, cooperative_id, credit_tier'), null),
+      { maxRows: MAX_FARMER_ROWS },
+    );
+    if (res.error) throw res.error;
+    return { rows: res.rows, truncated: res.truncated };
+  }
+
+  /*
+   * A farmer with three farms growing rice is ONE farmer, not three.
+   * The join returns a row per farm profile, so the results are
+   * de-duplicated by farmer id before anything is counted — otherwise a
+   * cooperative's number is inflated by however many plots its members
+   * happen to have registered.
+   */
+  const byFarmer = new Map();
+  let truncated = false;
+
+  const collect = (rows) => {
+    for (const row of rows) {
+      const farmer = Array.isArray(row.farmers) ? row.farmers[0] : row.farmers;
+      if (farmer && farmer.id && !byFarmer.has(farmer.id)) {
+        byFarmer.set(farmer.id, {
+          id: farmer.id,
+          cooperative_id: farmer.cooperative_id,
+          credit_tier: farmer.credit_tier,
+        });
+      }
+    }
+  };
+
+  // The commodity can be the primary crop or sit in the secondary array.
+  // One column is scalar and one is an array, which PostgREST cannot put
+  // on either side of a single `or`, so it is two reads and a union.
+  const primary = await fetchAllRows(
+    () => applyFarmerFilters(
+      sb
+        .from('farm_profiles')
+        .select('farmer_id, farmers!inner(id, cooperative_id, credit_tier, state, lga)')
+        .ilike('crop_type', criteria.commodity),
+      'farmers',
+    ),
+    { maxRows: MAX_FARMER_ROWS },
+  );
   if (primary.error) throw primary.error;
-  for (const r of primary.rows) if (r.farmer_id) ids.add(r.farmer_id);
+  collect(primary.rows);
+  truncated = truncated || primary.truncated;
 
-  const secondary = await fetchAllRows(() =>
-    sb.from('farm_profiles').select('farmer_id').contains('secondary_crops', [commodity]));
+  const secondary = await fetchAllRows(
+    () => applyFarmerFilters(
+      sb
+        .from('farm_profiles')
+        .select('farmer_id, farmers!inner(id, cooperative_id, credit_tier, state, lga)')
+        .contains('secondary_crops', [criteria.commodity]),
+      'farmers',
+    ),
+    { maxRows: MAX_FARMER_ROWS },
+  );
   if (secondary.error) throw secondary.error;
-  for (const r of secondary.rows) if (r.farmer_id) ids.add(r.farmer_id);
+  collect(secondary.rows);
+  truncated = truncated || secondary.truncated;
 
-  return ids;
+  return { rows: [...byFarmer.values()], truncated };
 }
 
 /**
@@ -97,49 +187,13 @@ async function farmerIdsGrowing(sb, commodity) {
 async function matchCooperatives(sb, rawCriteria) {
   const criteria = readCriteria(rawCriteria);
 
-  // 1. Narrow by commodity first, when one was asked for. This is usually
-  //    the most selective filter, and it bounds everything after it.
-  let growingIds = null;
-  if (criteria.commodity) {
-    growingIds = await farmerIdsGrowing(sb, criteria.commodity);
-    if (growingIds.size === 0) {
-      return {
-        criteria,
-        cooperatives: [],
-        totalMatching: 0,
-        requested: criteria.farmersNeeded,
-        coverage: 'none',
-        truncated: false,
-      };
-    }
-  }
-
-  // 2. Farmers by location and grade.
-  //
-  //    ONLY `id`, `cooperative_id` and `credit_tier` are selected. Not the
-  //    name, not the phone, not the NIN — this function must not be able
-  //    to leak a farmer even by accident, and the cheapest way to
-  //    guarantee that is never to read the columns.
-  const built = await fetchAllRows(() => {
-    let q = sb.from('farmers').select('id, cooperative_id, credit_tier');
-    if (criteria.states.length) q = q.in('state', criteria.states);
-    if (criteria.lgas.length) q = q.in('lga', criteria.lgas);
-    return q;
-  });
-  if (built.error) throw built.error;
-
-  const floor = criteria.grade ? TIER_ORDER[criteria.grade] || 0 : 0;
+  const { rows, truncated } = await matchingFarmerRows(sb, criteria);
 
   const counts = new Map();
   let totalMatching = 0;
-  for (const farmer of built.rows) {
+  for (const farmer of rows) {
+    // A farmer with no cooperative cannot be supplied through one.
     if (!farmer.cooperative_id) continue;
-    if (growingIds && !growingIds.has(farmer.id)) continue;
-    // An unscored farmer has no tier. They are NOT counted towards a
-    // graded request: "we have 200 Grade A farmers" has to mean 200
-    // farmers who have actually been graded A.
-    if (floor && (TIER_ORDER[farmer.credit_tier] || 0) < floor) continue;
-
     counts.set(farmer.cooperative_id, (counts.get(farmer.cooperative_id) || 0) + 1);
     totalMatching += 1;
   }
@@ -149,13 +203,13 @@ async function matchCooperatives(sb, rawCriteria) {
       criteria,
       cooperatives: [],
       totalMatching: 0,
+      offerable: 0,
       requested: criteria.farmersNeeded,
       coverage: 'none',
-      truncated: built.truncated,
+      truncated,
     };
   }
 
-  // 3. The cooperatives themselves.
   const ids = [...counts.keys()];
   const { data: coops, error } = await sb
     .from('cooperatives')
@@ -163,15 +217,19 @@ async function matchCooperatives(sb, rawCriteria) {
     .in('id', ids);
   if (error) throw error;
 
+  /*
+   * Consent, read in ONE query rather than one per cooperative.
+   *
+   * This used to await `sharingConsentFor` inside the loop, so a request
+   * matching forty cooperatives made forty sequential round trips before
+   * it could answer — on top of everything above, and the commonest way
+   * for this endpoint to reach the client's thirty-second timeout.
+   */
+  const consentById = await cooperativeConsent(sb, ids);
+
   const out = [];
   for (const coop of coops || []) {
-    // Consent is checked per cooperative, exactly as it was before. A
-    // cooperative that has not agreed to sharing is still SHOWN, with the
-    // reason, so an administrator can see that the farmers exist and why
-    // they cannot be offered — rather than the request simply looking
-    // unmeetable.
-     
-    const consent = await sharingConsentFor(sb, { id: null, cooperative_id: coop.id });
+    const consent = consentById.get(coop.id) || { allowed: true, reason: null };
     out.push({
       id: coop.id,
       publicId: coop.public_id,
@@ -209,8 +267,54 @@ async function matchCooperatives(sb, rawCriteria) {
     offerable,
     requested: criteria.farmersNeeded,
     coverage: coverageOf(offerable, criteria.farmersNeeded),
-    truncated: built.truncated,
+    truncated,
   };
+}
+
+/**
+ * Sharing consent for many cooperatives in one query.
+ *
+ * `sharingConsentFor` answers for a single farmer and makes up to two
+ * round trips doing it. Called once per cooperative in a loop, a request
+ * matching forty cooperatives made forty sequential queries before it
+ * could answer anything — which is how this endpoint reached the
+ * client's thirty-second timeout on perfectly ordinary data.
+ *
+ * This reads every relevant consent record at once and keeps the most
+ * recent per cooperative, applying the same rule
+ * (`allowsThirdPartySharing`) rather than a second copy of it.
+ */
+async function cooperativeConsent(sb, cooperativeIds) {
+  const out = new Map();
+  if (!cooperativeIds.length) return out;
+
+  const { data, error } = await sb
+    .from('consent_records')
+    .select('id, entity_id, status, third_party_sharing, item_responses, created_at')
+    .eq('entity_type', 'cooperative')
+    .in('entity_id', cooperativeIds)
+    .in('status', ['active', 'pending_verification'])
+    // Newest first, so the first row seen for an entity is the one that
+    // counts — the same "latest wins" the single-record path uses.
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  const latest = new Map();
+  for (const row of data || []) {
+    if (!latest.has(row.entity_id)) latest.set(row.entity_id, row);
+  }
+
+  for (const id of cooperativeIds) {
+    const consent = latest.get(id) || null;
+    out.set(id, consentRules.allowsThirdPartySharing(consent)
+      ? { allowed: true, reason: null }
+      : {
+        allowed: false,
+        reason: 'The cooperative has not consented to third-party sharing.',
+      });
+  }
+
+  return out;
 }
 
 /** Fully / partially / not matched, as the admin screen labels it. */
@@ -220,4 +324,6 @@ function coverageOf(offerable, requested) {
   return offerable >= requested ? 'full' : 'partial';
 }
 
-module.exports = { matchCooperatives, readCriteria, coverageOf, TIER_ORDER };
+module.exports = {
+  matchCooperatives, readCriteria, coverageOf, TIER_ORDER, gradesAtOrAbove, cooperativeConsent,
+};

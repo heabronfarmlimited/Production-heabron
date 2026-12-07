@@ -121,18 +121,43 @@ async function listMyRequests(req, res) {
   const byRequest = new Map();
 
   if (rows.length) {
+    /*
+     * Two queries, NOT a PostgREST embed.
+     *
+     * `partner_data_grants.entity_id` carries no foreign key on purpose:
+     * `scope` decides whether it points at a farmer or a cooperative, and
+     * one column cannot reference two tables. PostgREST builds embeds from
+     * foreign keys, so `cooperatives:entity_id (...)` has no relationship
+     * to follow and the whole request fails — which is exactly how this
+     * page started answering "Something went wrong".
+     *
+     * So the ids are read first, then the cooperatives behind them.
+     */
     const { data: grants, error: grantErr } = await sb
       .from('partner_data_grants')
-      .select('request_id, entity_id, expires_at, cooperatives:entity_id (id, public_id, name, state, lga, primary_crop, total_members)')
+      .select('request_id, entity_id, expires_at')
       .eq('partner_id', partnerId)
       .eq('scope', 'cooperative')
       .is('revoked_at', null)
       .in('request_id', rows.map((r) => r.id));
     if (grantErr) throw grantErr;
 
+    const coopIds = [...new Set((grants || []).map((g) => g.entity_id).filter(Boolean))];
+    const coopById = new Map();
+    if (coopIds.length) {
+      const { data: coops, error: coopErr } = await sb
+        .from('cooperatives')
+        .select('id, public_id, name, state, lga, primary_crop, total_members')
+        .in('id', coopIds);
+      if (coopErr) throw coopErr;
+      for (const c of coops || []) coopById.set(c.id, c);
+    }
+
     for (const g of grants || []) {
       if (!g.request_id) continue;
-      const coop = Array.isArray(g.cooperatives) ? g.cooperatives[0] : g.cooperatives;
+      const coop = coopById.get(g.entity_id);
+      // A grant whose cooperative has since been deleted is skipped rather
+      // than rendered as a blank row.
       if (!coop) continue;
       if (!byRequest.has(g.request_id)) byRequest.set(g.request_id, []);
       byRequest.get(g.request_id).push({

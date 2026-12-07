@@ -17,7 +17,8 @@
     "verify": "npm run lint && npm test && npm run check:schema && npm run check:docs",
     "vercel-build": "echo 'No build step required for Node API'",
     "check:schema": "node scripts/check-schema-columns.js",
-    "check:migrations": "bash scripts/check-migration-chain.sh"
+    "check:migrations": "bash scripts/check-migration-chain.sh",
+    "check:embeds": "node scripts/check-postgrest-embeds.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

@@ -14,7 +14,10 @@ export function NotificationBell({ audience }) {
   // so the badge stays close to real-time without a websocket.
   const { data: unread } = useQuery({
     queryKey: ['notifications-unread', audience],
-    queryFn: () => api.get(`${base}/notifications/unread-count`),
+    // Silent: this runs every twenty seconds on every page, and a failed
+    // background poll is not something the person can act on. Toasting it
+    // makes whatever page they are on look broken.
+    queryFn: () => api.get(`${base}/notifications/unread-count`, { silentError: true }),
     refetchInterval: 20_000,
     refetchOnWindowFocus: true,
     // An audience with no notifications endpoint must not poll
@@ -28,7 +31,7 @@ export function NotificationBell({ audience }) {
   // a paginated endpoint, so it now uses the list helper.
   const { data: list } = useQuery({
     queryKey: ['notifications-list', audience],
-    queryFn: () => api.list(`${base}/notifications`, { params: { pageSize: 15 } }),
+    queryFn: () => api.list(`${base}/notifications`, { params: { pageSize: 15 }, silentError: true }),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
     enabled: Boolean(base),

@@ -115,3 +115,20 @@ file that adds an enum label and then uses it passes under plain `psql` and
 fails in the editor with `55P04: unsafe use of new value`. Merging 026 back
 into 022 and running this script reproduces that error exactly, which is how
 the split was verified.
+
+## Checking every PostgREST embed
+
+```bash
+cd backend && npm run check:embeds     # needs PostgREST on :3999
+```
+
+A `select` like `profiles:user_id (full_name)` is resolved from a FOREIGN
+KEY. Where the column has none — because it points at `auth.users`, or is
+polymorphic like `partner_data_grants.entity_id` — PostgREST rejects the
+whole request with `PGRST200`, and the failure is invisible anywhere the
+caller catches and logs. That is how researcher notification emails
+stopped being sent without a single error reaching a screen.
+
+This walks every `.from(...).select(...)` in `src/` and runs it against a
+real schema cache, so a broken relationship fails here instead of in
+production.

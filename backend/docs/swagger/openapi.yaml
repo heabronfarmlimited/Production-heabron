@@ -99,6 +99,18 @@ tags:
   - name: Admin — Settings
   - name: Admin — Duplicates
   - name: Admin — Data Requests
+  - name: Researcher
+    description: >
+      The researcher portal. Registration and application status are open to
+      any signed-in researcher; everything that touches data additionally
+      requires an approved application and a live dataset grant, re-checked
+      on every preview, execution and export.
+  - name: Admin — Research
+    description: >
+      Heabron's oversight of the researcher portal. Account approval and
+      dataset access are deliberately separate decisions.
+  - name: Webhooks
+    description: Provider callbacks. Unauthenticated; verified by signature.
   - name: Partner — Data Requests
   - name: Partner — Dashboard
   - name: Partner — Search

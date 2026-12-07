@@ -1,0 +1,514 @@
+# Researcher portal (migrations 027-028).
+#
+# Account approval and dataset access are separate decisions. Everything
+# that touches data re-checks the grant at preview, execution and export.
+
+/researcher/me:
+  get:
+    tags: [Researcher]
+    summary: List
+    description: >
+      The signed-in researcher: their application, account and terms state.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/application:
+  put:
+    tags: [Researcher]
+    summary: Create or update the researcher application
+    description: >
+      One form: name, phone, institution, discipline and the research purpose. Editable while draft, more_info or rejected. `submit: true` sends it for review.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/terms:
+  get:
+    tags: [Researcher]
+    summary: Current research terms and whether they are accepted
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/terms/accept:
+  post:
+    tags: [Researcher]
+    summary: Accept the current terms
+    description: >
+      Records the version, the moment, the address and the device.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/datasets:
+  get:
+    tags: [Researcher]
+    summary: Browse the catalogue
+    description: >
+      Free, and exposes no records. Each entry carries this researcher’s access state.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/datasets/{datasetId}:
+  parameters:
+    - name: datasetId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Researcher]
+    summary: One dataset in detail
+    description: >
+      Fields, coverage, verification notes and restrictions. Restricted fields are listed and never released.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/projects:
+  get:
+    tags: [Researcher]
+    summary: List projects
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+  post:
+    tags: [Researcher]
+    summary: Create a project
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/projects/{projectId}:
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Researcher]
+    summary: Update a project
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/access-requests:
+  get:
+    tags: [Researcher]
+    summary: List access requests
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+  post:
+    tags: [Researcher]
+    summary: Request access to datasets
+    description: >
+      Free. Grants nothing on its own — an administrator decides what is actually allowed.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/access-requests/{requestId}/withdraw:
+  parameters:
+    - name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Researcher]
+    summary: Withdraw a request still under review
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries:
+  get:
+    tags: [Researcher]
+    summary: Query history
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries/preview:
+  post:
+    tags: [Researcher]
+    summary: Count and price a query
+    description: >
+      Charges nothing. Returns the matched records, how many are billable, the rate and the total. Records already paid for in this dataset are matched but not billed again.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries/{queryId}/pay:
+  parameters:
+    - name: queryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    tags: [Researcher]
+    summary: Raise an invoice and start a Paystack transaction
+    description: >
+      The amount comes from the priced query, never from the request. A query whose billable count is zero is marked paid without a checkout.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries/{queryId}/run:
+  parameters:
+    - name: queryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    tags: [Researcher]
+    summary: Execute a paid query
+    description: >
+      Re-authorises before reading anything, then bills the delivered records. Safe to retry: a second run bills nothing.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries/{queryId}/results:
+  parameters:
+    - name: queryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Researcher]
+    summary: Re-read a completed query
+    description: >
+      Re-authorises. Bills nothing.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/queries/{queryId}/export:
+  parameters:
+    - name: queryId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Researcher]
+    summary: Download results as CSV or JSON
+    description: >
+      Re-authorises before building the file, and records the export.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/invoices:
+  get:
+    tags: [Researcher]
+    summary: Billing history
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/researcher/invoices/{invoiceId}/verify:
+  parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    tags: [Researcher]
+    summary: Settle an invoice against Paystack
+    description: >
+      Asks Paystack directly. A browser reaching the callback URL is not payment.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/summary:
+  get:
+    tags: [Admin — Research]
+    summary: Researcher portal in one card
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/settings:
+  get:
+    tags: [Admin — Research]
+    summary: The price per record and the minimum group size
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+  patch:
+    tags: [Admin — Research]
+    summary: Change them
+    description: >
+      ₦500 per record is a proposal pending commercial approval, so it is configurable.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/applications:
+  get:
+    tags: [Admin — Research]
+    summary: Researcher applications
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/applications/{researcherId}:
+  parameters:
+    - name: researcherId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  get:
+    tags: [Admin — Research]
+    summary: One application, with its grants and recent queries
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/applications/{researcherId}/decision:
+  parameters:
+    - name: researcherId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Admin — Research]
+    summary: Approve, reject, request more information or suspend
+    description: >
+      Approving grants no data. The reviewer, the moment and the reason are recorded together.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/access-requests:
+  get:
+    tags: [Admin — Research]
+    summary: Access requests awaiting a decision
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/access-requests/{requestId}/decision:
+  parameters:
+    - name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Admin — Research]
+    summary: Decide a request and write the grants
+    description: >
+      What is allowed may be narrower than what was asked for: fewer fields, fewer states, a shorter period, a coarser granularity, an expiry.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/grants:
+  get:
+    tags: [Admin — Research]
+    summary: Live and historic dataset grants
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/grants/{grantId}/revoke:
+  parameters:
+    - name: grantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Admin — Research]
+    summary: Revoke a grant
+    description: >
+      Takes effect on the next query, which re-reads it.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/datasets:
+  get:
+    tags: [Admin — Research]
+    summary: The catalogue as administrators see it
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/datasets/sync:
+  post:
+    tags: [Admin — Research]
+    summary: Refresh the catalogue structure from the code
+    description: >
+      Adds datasets defined in the catalogue service, unpublished. Never overwrites descriptions or policy.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/datasets/{datasetId}:
+  parameters:
+    - name: datasetId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Admin — Research]
+    summary: Edit a dataset’s description, access class or published state
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/queries:
+  get:
+    tags: [Admin — Research]
+    summary: Every researcher query
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/invoices:
+  get:
+    tags: [Admin — Research]
+    summary: Every researcher invoice
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/invoices/{invoiceId}/recheck:
+  parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  post:
+    tags: [Admin — Research]
+    summary: Re-verify an invoice against Paystack
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/invoices/{invoiceId}/institutional:
+  parameters:
+    - name: invoiceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  patch:
+    tags: [Admin — Research]
+    summary: Record settlement against an institutional account
+    description: >
+      A separate status from paid, so the books can tell money Paystack confirmed from money an administrator says arrived.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/admin/research/terms:
+  get:
+    tags: [Admin — Research]
+    summary: All versions of the research terms
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+  post:
+    tags: [Admin — Research]
+    summary: Publish a new version
+    description: >
+      Stands the previous version down rather than editing it, so acceptances keep pointing at what was accepted.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not permitted }
+
+/webhooks/paystack:
+  post:
+    tags: [Webhooks]
+    summary: Paystack charge callback
+    description: >
+      Unauthenticated by nature. The HMAC-SHA512 signature over the raw body
+      is verified first, then the invoice is settled by asking Paystack
+      directly rather than believing the body. Always answers 200 so Paystack
+      does not retry a request that was rejected for a bad signature.
+    requestBody:
+      content:
+        application/json:
+          schema: { type: object }
+    responses:
+      '200': { description: Acknowledged }
+      '401': { description: Signature did not verify }

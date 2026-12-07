@@ -15,6 +15,15 @@ module.exports = {
   signupStep1: Joi.object({
     email,
     password,
+    /*
+     * Which portal this account belongs to.
+     *
+     * Only these two self-register. An administrator account is created
+     * by a Super Admin and a partner comes through partner onboarding —
+     * accepting either here would let anyone mint one by changing a
+     * string in the request body. The controller pins the list again.
+     */
+    role: Joi.string().valid('field_agent', 'researcher').default('field_agent'),
   }),
 
   verifyOtp: Joi.object({

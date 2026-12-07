@@ -702,6 +702,23 @@ const listQueries = {
   orders: listQueryWithStatus('supplier_order_status'),
   // processor_batches.status
   batches: listQueryWithStatus('processor_batch_status'),
+  // researcher_profiles.status
+  researchApplications: listQueryWithStatus('researcher_status').keys({
+    search: Joi.string().max(120).empty('').optional(),
+  }),
+  // data_access_requests.status
+  researchAccessRequests: listQueryWithStatus('research_request_status'),
+  // researcher_access_grants.status
+  researchGrants: listQueryWithStatus('research_grant_status').keys({
+    researcherId: Joi.string().uuid().empty('').optional(),
+  }),
+  // research_queries.status
+  researchQueries: listQueryWithStatus('research_query_status').keys({
+    researcherId: Joi.string().uuid().empty('').optional(),
+    projectId: Joi.string().uuid().empty('').optional(),
+  }),
+  // research_invoices.status
+  researchInvoices: listQueryWithStatus('research_invoice_status'),
   // partner_messages.status
   messages: listQueryWithStatus('partner_message_status').keys({
     farmerId: Joi.string().uuid().empty('').optional(),
@@ -1083,6 +1100,177 @@ const createIntake = Joi.object({
   notes: Joi.string().max(2000).allow('', null).optional(),
 }).concat(oneSubject);
 
+/* ── Researcher portal (migrations 027-028) ───────────────────────── */
+
+const researchAggregation = Joi.string().valid(...ENUM_LABELS.research_aggregation);
+const stateList = Joi.array().items(Joi.string().max(60)).max(37).default([]);
+const cropList = Joi.array().items(Joi.string().max(80)).max(40).default([]);
+
+const researcherApplication = Joi.object({
+  // These two live on `profiles`, not on the application, but the brief
+  // describes one registration form and a researcher should not have to
+  // fill in two. The controller writes them to the right table.
+  fullName: Joi.string().trim().min(2).max(120).optional(),
+  phone: Joi.string().trim().max(32).allow('', null).optional(),
+  institution: Joi.string().trim().min(2).max(200).required(),
+  department: Joi.string().trim().max(200).allow('', null).optional(),
+  designation: Joi.string().trim().max(120).allow('', null).optional(),
+  country: Joi.string().trim().max(80).default('Nigeria'),
+  discipline: Joi.string().trim().min(2).max(120).required(),
+  researchTitle: Joi.string().trim().min(5).max(300).required(),
+  // The three free-text fields a reviewer actually reads. A minimum that
+  // rejects "research" as an objective is the difference between a queue
+  // of applications and a queue of blanks.
+  researchObjective: Joi.string().trim().min(30).max(4000).required().messages({
+    'string.min': 'Describe the objective in at least a sentence or two.',
+  }),
+  intendedUse: Joi.string().trim().min(30).max(4000).required().messages({
+    'string.min': 'Say in at least a sentence or two how the data will be used.',
+  }),
+  supportingDocUrl: Joi.string().uri().max(1000).allow('', null).optional(),
+  submit: Joi.boolean().default(false),
+});
+
+const researchProject = Joi.object({
+  title: Joi.string().trim().min(3).max(300).required(),
+  objective: Joi.string().trim().max(4000).allow('', null).optional(),
+  discipline: Joi.string().trim().max(120).allow('', null).optional(),
+  periodStart: Joi.date().iso().optional(),
+  periodEnd: Joi.date().iso().min(Joi.ref('periodStart')).optional().messages({
+    'date.min': 'The project cannot end before it starts.',
+  }),
+});
+
+const researchProjectUpdate = researchProject
+  .fork(['title'], (k) => k.optional())
+  .keys({ status: Joi.string().valid(...ENUM_LABELS.research_project_status).optional() })
+  .min(1);
+
+const dataAccessRequest = Joi.object({
+  projectId: Joi.string().uuid().optional(),
+  purpose: Joi.string().trim().min(10).max(2000).required(),
+  justification: Joi.string().trim().min(30).max(4000).required().messages({
+    'string.min': 'A justification a reviewer can weigh needs more than a few words.',
+  }),
+  crops: cropList,
+  states: stateList,
+  periodStart: Joi.date().iso().optional(),
+  periodEnd: Joi.date().iso().min(Joi.ref('periodStart')).optional(),
+  aggregation: researchAggregation.default('state'),
+  items: Joi.array()
+    .items(
+      Joi.object({
+        datasetId: Joi.string().uuid().required(),
+        fields: Joi.array().items(Joi.string().max(80)).max(60).default([]),
+      }),
+    )
+    .min(1)
+    .max(10)
+    .required(),
+});
+
+const researchQuerySpec = Joi.object({
+  queryId: Joi.string().uuid().optional(),
+  projectId: Joi.string().uuid().optional(),
+  datasetId: Joi.string().uuid().required(),
+  fields: Joi.array().items(Joi.string().max(80)).min(1).max(60).required(),
+  states: stateList,
+  crops: cropList,
+  periodStart: Joi.date().iso().optional(),
+  periodEnd: Joi.date().iso().min(Joi.ref('periodStart')).optional(),
+  aggregation: researchAggregation.optional(),
+});
+
+const researcherDecision = Joi.object({
+  decision: Joi.string()
+    .valid('approved', 'rejected', 'more_info', 'pending_review', 'suspended')
+    .required(),
+  // The database refuses a rejection with no reason; saying so here gives
+  // the administrator a sentence instead of a constraint name.
+  reason: Joi.string().trim().max(2000).when('decision', {
+    is: Joi.valid('rejected', 'more_info', 'suspended'),
+    then: Joi.string().trim().min(5).required().messages({
+      'any.required': 'Say why — the researcher is shown this.',
+    }),
+    otherwise: Joi.allow('', null).optional(),
+  }),
+});
+
+const accessRequestDecision = Joi.object({
+  decision: Joi.string()
+    .valid('approved', 'partially_approved', 'rejected', 'more_info', 'under_review')
+    .required(),
+  reason: Joi.string().trim().max(2000).when('decision', {
+    is: Joi.valid('rejected', 'more_info', 'partially_approved'),
+    then: Joi.string().trim().min(5).required(),
+    otherwise: Joi.allow('', null).optional(),
+  }),
+  grants: Joi.array()
+    .items(
+      Joi.object({
+        datasetId: Joi.string().uuid().required(),
+        allowedFields: Joi.array().items(Joi.string().max(80)).max(60).default([]),
+        states: stateList,
+        crops: cropList,
+        periodStart: Joi.date().iso().optional(),
+        periodEnd: Joi.date().iso().min(Joi.ref('periodStart')).optional(),
+        maxGranularity: researchAggregation.default('state'),
+        expiresAt: Joi.date().iso().greater('now').optional().messages({
+          'date.greater': 'An expiry in the past would grant nothing.',
+        }),
+      }),
+    )
+    .max(10)
+    .optional(),
+});
+
+const researchDatasetUpdate = Joi.object({
+  name: Joi.string().trim().max(200).optional(),
+  description: Joi.string().trim().max(4000).optional(),
+  category: Joi.string().trim().max(80).optional(),
+  accessClass: Joi.string().valid(...ENUM_LABELS.research_access_class).optional(),
+  maxGranularity: researchAggregation.optional(),
+  geographyNote: Joi.string().trim().max(1000).allow('', null).optional(),
+  updateFrequency: Joi.string().trim().max(120).allow('', null).optional(),
+  verificationNote: Joi.string().trim().max(2000).allow('', null).optional(),
+  limitations: Joi.string().trim().max(2000).allow('', null).optional(),
+  restrictions: Joi.string().trim().max(2000).allow('', null).optional(),
+  requiresExtraApproval: Joi.boolean().optional(),
+  isPublished: Joi.boolean().optional(),
+  periodStart: Joi.date().iso().allow(null).optional(),
+  periodEnd: Joi.date().iso().allow(null).optional(),
+}).min(1);
+
+const researchSettingsUpdate = Joi.object({
+  'research.price_per_record_ngn': Joi.number().integer().min(0).max(1000000).optional(),
+  'research.min_group_size': Joi.number().integer().min(3).max(100).optional(),
+}).min(1);
+
+const researchTermsPublish = Joi.object({
+  version: Joi.string().trim().max(40).required(),
+  body: Joi.string().trim().min(100).max(100000).required().messages({
+    'string.min': 'Terms this short are unlikely to cover data use, privacy and retention.',
+  }),
+});
+
+const revokeGrantBody = Joi.object({
+  reason: Joi.string().trim().min(5).max(1000).required(),
+});
+
+const settleInstitutionalBody = Joi.object({
+  note: Joi.string().trim().max(1000).allow('', null).optional(),
+});
+
+const researchCatalogueQuery = Joi.object({
+  category: Joi.string().max(80).empty('').optional(),
+  search: Joi.string().max(120).empty('').optional(),
+  accessClass: Joi.string().valid(...ENUM_LABELS.research_access_class).empty('').optional(),
+});
+
+const researchExportQuery = Joi.object({
+  format: Joi.string().valid('csv', 'json').default('csv'),
+});
+
 const createPartnerMessage = Joi.object({
   ...subjectKeys,
   body: Joi.string().trim().min(2).max(2000).required(),
@@ -1238,6 +1426,20 @@ module.exports = {
   updateOrderPayment,
   createIntake,
   intakeListQuery,
+  researcherApplication,
+  researchProject,
+  researchProjectUpdate,
+  dataAccessRequest,
+  researchQuerySpec,
+  researcherDecision,
+  accessRequestDecision,
+  researchDatasetUpdate,
+  researchSettingsUpdate,
+  researchTermsPublish,
+  revokeGrantBody,
+  settleInstitutionalBody,
+  researchCatalogueQuery,
+  researchExportQuery,
   createPartnerMessage,
   deliverPartnerMessage,
   agentInboxQuery,

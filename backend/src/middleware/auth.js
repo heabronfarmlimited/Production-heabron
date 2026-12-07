@@ -200,6 +200,65 @@ function requireOrgRole(...allowed) {
   };
 }
 
+/**
+ * A researcher, signed in and approved.
+ *
+ * Two separate gates, and the order matters for the message. An account
+ * that is `active` but whose application is still pending is a normal
+ * state — they registered and are waiting — so they reach the portal and
+ * see their application status. `requireApprovedResearcher` is the second
+ * gate, used on everything that touches data; it loads the application
+ * row because approval lives there, not on the user.
+ */
+const requireResearcher = (req, res, next) => {
+  if (!req.user) return unauthorized(res);
+  if (req.user.role !== 'researcher') return forbidden(res, 'Researcher only');
+  if (req.user.status === 'suspended' || req.user.status === 'rejected') {
+    return forbidden(res, `Account is ${req.user.status}`);
+  }
+  return next();
+};
+
+/**
+ * A researcher whose application an administrator has approved.
+ *
+ * Account approval and dataset access are different decisions — this is
+ * the first. It attaches `req.researcher` so the handlers below do not
+ * each re-read the row, and refuses anything that is not `approved`,
+ * including a profile that was approved and later suspended.
+ */
+const requireApprovedResearcher = async (req, res, next) => {
+  if (!req.user) return unauthorized(res);
+  // Held in a local, the same way requirePartner does: assigning to a
+  // property of `req` after an await is the pattern require-atomic-updates
+  // flags, and the request object is what gets written at the end.
+  const request = req;
+  const user = request.user;
+  if (user.role !== 'researcher') return forbidden(res, 'Researcher only');
+
+  const { data, error } = await supabaseAdmin()
+    .from('researcher_profiles')
+    .select('*')
+    .eq('user_id', user.userId)
+    .maybeSingle();
+  if (error) return next(error);
+  if (!data) return forbidden(res, 'Complete your researcher registration first.');
+
+  if (data.status !== 'approved') {
+    // The status is the whole answer here, so it is said plainly rather
+    // than flattened into a generic refusal the researcher cannot act on.
+    return forbidden(
+      res,
+      data.status === 'more_info'
+        ? 'Your application needs more information before it can be approved.'
+        : `Your researcher application is ${data.status.replace('_', ' ')}.`,
+    );
+  }
+
+  request.researcher = data;
+  return next();
+};
+
 const requireFieldAgent = (req, res, next) => {
   if (!req.user) return unauthorized(res);
   if (req.user.role !== 'field_agent') return forbidden(res, 'Field agent only');
@@ -214,6 +273,8 @@ module.exports = {
   requireAdmin,
   requirePartner,
   requireFieldAgent,
+  requireResearcher,
+  requireApprovedResearcher,
   requireOrgRole,
   ADMIN_ROLES,
   PARTNER_ROLES,

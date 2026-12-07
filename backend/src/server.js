@@ -78,7 +78,26 @@ app.use(
 );
 
 // Body parsers
-app.use(express.json({ limit: '2mb' }));
+/*
+ * Keep the raw body for Paystack's webhook.
+ *
+ * The signature is an HMAC over the exact bytes Paystack sent. Re-encoding
+ * the parsed object with JSON.stringify gives different bytes the moment
+ * key order or number formatting differs, so the signature never matches
+ * and either every callback is rejected or — far worse — somebody "fixes"
+ * it by not checking. Only this one route keeps the buffer; everything
+ * else is parsed as before.
+ */
+app.use(
+  express.json({
+    limit: '2mb',
+    verify: (req, _res, buf) => {
+      if (req.originalUrl && req.originalUrl.startsWith('/api/webhooks/paystack')) {
+        req.rawBody = buf;
+      }
+    },
+  }),
+);
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Request logging
@@ -88,9 +107,13 @@ if (!config.isProd) {
   app.use(morgan('combined', { stream: { write: (msg) => logger.info(msg.trim()) } }));
 }
 
-// Global rate limit (excludes health + swagger)
+// Global rate limit (excludes health, swagger and provider webhooks)
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/docs') || req.path === '/api/health' || req.path === '/api') return next();
+  // Paystack retries a delivery it could not complete. Throttling those
+  // retries drops payment confirmations, and the endpoint is protected by
+  // a signature rather than by volume.
+  if (req.path.startsWith('/api/webhooks/')) return next();
   return standardLimiter(req, res, next);
 });
 

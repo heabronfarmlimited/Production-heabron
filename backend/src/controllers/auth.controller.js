@@ -61,10 +61,16 @@ function isDuplicateUserError(message) {
   );
 }
 
+/** The only roles an unauthenticated visitor may create for themselves. */
+const SELF_SIGNUP_ROLES = Object.freeze(['field_agent', 'researcher']);
+
 async function signupStep1(req, res) {
   const sb = supabaseAdmin();
-  const { email: emailAddr, password } = req.body;
+  const { email: emailAddr, password, role } = req.body;
   const normalized = normalizeEmail(emailAddr);
+  // Validated already, but pinned again here: this value becomes the
+  // account's role and must never be anything but one of the two.
+  const signupRole = SELF_SIGNUP_ROLES.includes(role) ? role : 'field_agent';
 
   // FIXED — this used to call `sb.auth.admin.listUsers()` and scan the result
   // for a matching address. Two bugs:
@@ -86,7 +92,21 @@ async function signupStep1(req, res) {
     // who wasn't in the first 50 users verified their OTP successfully and
     // then could never log in — surfacing as "Invalid email or password".
     email_confirm: true,
-    user_metadata: { role: 'field_agent' },
+    /*
+     * The role the account is created with.
+     *
+     * `handle_new_user` reads it out of the metadata and writes the
+     * user_roles row, so this one field decides which portal the account
+     * belongs to. It defaults to 'field_agent', which is what every
+     * existing caller sends nothing for and gets today; the public entry
+     * page sends 'researcher' from the researcher path.
+     *
+     * The validator pins it to those two. Nothing self-registers as an
+     * administrator or a partner — those accounts are created by Heabron,
+     * and an open signup that could name its own role would be the whole
+     * authorisation model undone by one request body.
+     */
+    user_metadata: { role: signupRole },
   });
 
   if (error) {

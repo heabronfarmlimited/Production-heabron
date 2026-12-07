@@ -93,6 +93,12 @@ test('every list endpoint is pinned to the labels of the column it filters', () 
     lpos: 'processor_lpo_status',
     // Partner-to-farmer messages, carried by the field agent (025).
     messages: 'partner_message_status',
+    // The researcher portal (migrations 027-028).
+    researchApplications: 'researcher_status',
+    researchAccessRequests: 'research_request_status',
+    researchGrants: 'research_grant_status',
+    researchQueries: 'research_query_status',
+    researchInvoices: 'research_invoice_status',
   };
   assert.deepEqual(Object.keys(v.listQueries).sort(), Object.keys(expected).sort());
 
@@ -197,7 +203,7 @@ test('parseEnumViolation reads the type and value out of either field', () => {
  * A route is read out of the source rather than mounted, because mounting the
  * app needs Supabase credentials and this has to run in CI without them.
  */
-const ROUTE_FILES = ['admin.routes.js', 'agent.routes.js', 'partner.routes.js'];
+const ROUTE_FILES = ['admin.routes.js', 'agent.routes.js', 'partner.routes.js', 'researcher.routes.js'];
 
 /** Route paths whose handler filters an enum column from `req.query.status`. */
 const MUST_BE_PINNED = {
@@ -213,6 +219,12 @@ const MUST_BE_PINNED = {
     '/consent': 'consent',
     '/data-requests': 'dataRequests',
     '/duplicates': 'duplicates',
+    // The researcher portal (migrations 027-028).
+    '/research/applications': 'researchApplications',
+    '/research/access-requests': 'researchAccessRequests',
+    '/research/grants': 'researchGrants',
+    '/research/queries': 'researchQueries',
+    '/research/invoices': 'researchInvoices',
   },
   'agent.routes.js': {
     '/productions': 'productions',
@@ -231,6 +243,10 @@ const MUST_BE_PINNED = {
     '/batches': 'batches',
     '/lpos': 'lpos',
     '/messages': 'messages',
+  },
+  'researcher.routes.js': {
+    // A researcher filtering their own query history.
+    '/queries': 'researchQueries',
   },
 };
 
@@ -288,6 +304,10 @@ test('no controller reads a status filter without a route pinned for it', () => 
     'partner.lpo.controller.js',
     // /messages is pinned above, to partner_message_status.
     'partner.messages.controller.js',
+    // The researcher portal. Its admin lists and the researcher's own
+    // query history are pinned above, each to its own enum.
+    'admin.research.controller.js',
+    'researcher.query.controller.js',
   ];
   assert.deepEqual(
     reading.sort(),

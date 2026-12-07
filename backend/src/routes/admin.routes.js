@@ -222,4 +222,41 @@ router.get('/consent', validate(v.listQueries.consent, 'query'), asyncHandler(co
 router.get('/consent/:consentId', requireParamUuid('consentId'), asyncHandler(consent.getConsent));
 router.post('/consent/:consentId/withdraw', requireParamUuid('consentId'), validate(v.withdrawConsent), asyncHandler(consent.withdrawConsent));
 
+/* ── Researcher portal ─────────────────────────────────────────────
+ *
+ * Account approval and dataset access are separate decisions, so they
+ * are separate endpoints. Approving an application grants no data.
+ */
+const research = require('../controllers/admin.research.controller');
+
+router.get('/research/summary', asyncHandler(research.researchSummary));
+router.get('/research/settings', asyncHandler(research.getResearchSettings));
+router.patch('/research/settings', validate(v.researchSettingsUpdate), asyncHandler(research.updateResearchSettings));
+
+// Who may use the portal at all.
+router.get('/research/applications', validate(v.listQueries.researchApplications, 'query'), asyncHandler(research.listApplications));
+router.get('/research/applications/:researcherId', requireParamUuid('researcherId'), asyncHandler(research.getApplication));
+router.patch('/research/applications/:researcherId/decision', requireParamUuid('researcherId'), validate(v.researcherDecision), asyncHandler(research.decideApplication));
+
+// What they may touch. The decision and the grants it produces are one
+// action from the reviewer's side, so they are one endpoint.
+router.get('/research/access-requests', validate(v.listQueries.researchAccessRequests, 'query'), asyncHandler(research.listAccessRequests));
+router.patch('/research/access-requests/:requestId/decision', requireParamUuid('requestId'), validate(v.accessRequestDecision), asyncHandler(research.decideAccessRequest));
+router.get('/research/grants', validate(v.listQueries.researchGrants, 'query'), asyncHandler(research.listGrants));
+router.patch('/research/grants/:grantId/revoke', requireParamUuid('grantId'), validate(v.revokeGrantBody), asyncHandler(research.revokeGrant));
+
+// The catalogue. Structure comes from code; prose and policy from here.
+router.get('/research/datasets', asyncHandler(research.listAdminDatasets));
+router.post('/research/datasets/sync', asyncHandler(research.syncCatalogue));
+router.patch('/research/datasets/:datasetId', requireParamUuid('datasetId'), validate(v.researchDatasetUpdate), asyncHandler(research.updateDataset));
+
+router.get('/research/terms', asyncHandler(research.listTerms));
+router.post('/research/terms', validate(v.researchTermsPublish), asyncHandler(research.publishTerms));
+
+// Monitoring and money.
+router.get('/research/queries', validate(v.listQueries.researchQueries, 'query'), asyncHandler(research.listAllQueries));
+router.get('/research/invoices', validate(v.listQueries.researchInvoices, 'query'), asyncHandler(research.listAllInvoices));
+router.post('/research/invoices/:invoiceId/recheck', requireParamUuid('invoiceId'), asyncHandler(research.recheckInvoice));
+router.patch('/research/invoices/:invoiceId/institutional', requireParamUuid('invoiceId'), validate(v.settleInstitutionalBody), asyncHandler(research.settleInstitutional));
+
 module.exports = router;

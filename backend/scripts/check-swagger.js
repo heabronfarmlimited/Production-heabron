@@ -38,6 +38,8 @@ const MOUNTS = {
   'agent.routes.js': '/agent',
   'admin.routes.js': '/admin',
   'partner.routes.js': '/partner',
+  'researcher.routes.js': '/researcher',
+  'webhooks.routes.js': '/webhooks',
 };
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'];

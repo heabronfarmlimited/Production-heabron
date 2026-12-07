@@ -28,7 +28,10 @@
  * until it is added here too.
  */
 const ENUM_LABELS = Object.freeze({
-  app_role: ['super_admin', 'ops_admin', 'finance_admin', 'field_agent', 'partner_admin', 'partner_analyst'],
+  app_role: [
+    'super_admin', 'ops_admin', 'finance_admin', 'field_agent',
+    'partner_admin', 'partner_analyst', 'researcher',
+  ],
   user_status: ['pending', 'active', 'suspended', 'rejected'],
   gender_type: ['male', 'female', 'other'],
   verification_status: ['pending', 'verified', 'mismatch', 'failed'],
@@ -72,6 +75,22 @@ const ENUM_LABELS = Object.freeze({
   ],
   processor_payment_kind: ['advance', 'balance'],
   partner_message_status: ['unrouted', 'routed', 'delivered', 'closed'],
+
+  // The researcher portal (migrations 027-028).
+  researcher_status: [
+    'draft', 'submitted', 'pending_review', 'more_info', 'approved', 'rejected', 'suspended',
+  ],
+  research_access_class: ['open_aggregate', 'restricted', 'protected'],
+  research_aggregation: ['national', 'state', 'lga', 'cooperative', 'record'],
+  research_request_status: [
+    'submitted', 'under_review', 'more_info', 'approved', 'partially_approved', 'rejected', 'withdrawn',
+  ],
+  research_grant_status: ['active', 'suspended', 'expired', 'revoked'],
+  research_query_status: [
+    'draft', 'previewed', 'awaiting_payment', 'paid', 'executing', 'completed', 'failed', 'cancelled',
+  ],
+  research_invoice_status: ['draft', 'awaiting_payment', 'paid', 'institutional', 'void', 'failed'],
+  research_project_status: ['active', 'completed', 'archived'],
   partner_org_role: ['org_admin', 'decision', 'analyst', 'finance_officer'],
   admin_permission_set: ['operations', 'finance', 'partnerships', 'data_quality', 'reporting'],
   auth_event_type: [

@@ -8,6 +8,20 @@ const {
 
 const { brand, publicAppUrl } = config;
 const naira = (n) => `₦${Number(n || 0).toLocaleString('en-NG')}`;
+
+/*
+ * Escape anything a person typed before it goes into an HTML mail.
+ *
+ * The researcher templates below put free text into the body — an
+ * institution name, a rejection reason an administrator wrote, a project
+ * title. Interpolated raw, a `<` in any of them breaks the layout and an
+ * `<a>` would be a link the recipient did not expect from us.
+ */
+const esc = (v) => String(v ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-NG', { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 
 // ============================================================================
@@ -452,6 +466,216 @@ function yieldVerificationDecision({ recipientName, farmerName, season, decision
   };
 }
 
+
+// ============================================================================
+// Researcher portal
+// ============================================================================
+// Email only. This project does not send SMS.
+
+function researchApplicationSubmitted({ fullName, institution }) {
+  return {
+    subject: `We have your ${brand.name} research application`,
+    html: baseTemplate({
+      title: 'Research application received',
+      eyebrow: 'Received',
+      preheader: 'Your application is with our review team',
+      bodyHtml: `
+        ${heading(`Thank you, ${esc(fullName) || 'there'}`)}
+        ${lede(`Your application for research access to ${brand.name} data${institution ? ` on behalf of <strong>${esc(institution)}</strong>` : ''} has been received.`)}
+        ${infoBox('Our team reviews each application against the stated research purpose. You will hear from us by email once a decision is made, or sooner if we need anything else from you.')}
+        ${paragraph('Nothing is charged at this stage, and no data is released until an application is approved and dataset access is granted separately.')}
+      `,
+    }),
+  };
+}
+
+function researchApplicationApproved({ fullName, publicId }) {
+  return {
+    subject: `Your ${brand.name} research account is approved`,
+    html: baseTemplate({
+      title: 'Research application approved',
+      eyebrow: 'Approved',
+      preheader: 'Accept the terms to open the data catalogue',
+      bodyHtml: `
+        ${heading(`You're approved, ${esc(fullName) || 'there'}`)}
+        ${lede(`Your ${brand.name} research account is active.`)}
+        ${publicId ? detailTable([{ label: 'Researcher ID', value: esc(publicId) }]) : ''}
+        ${button('Open the research portal', `${publicAppUrl}/researcher`)}
+        ${infoBox('<strong>Two things happen next</strong><br />1. Accept the data-use terms — this records the version and the time<br />2. Browse the catalogue and request access to the datasets your work needs')}
+        ${paragraph('Approval of your account is not approval of a dataset. Each dataset is requested and granted separately, and protected data stays closed until that grant exists.')}
+      `,
+    }),
+  };
+}
+
+function researchApplicationRejected({ fullName, reason }) {
+  return {
+    subject: `${brand.name} research application update`,
+    html: baseTemplate({
+      title: 'Research application decision',
+      eyebrow: 'Decision',
+      preheader: 'An update on your research access application',
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede('After review, we are not able to approve your research access application at this time.')}
+        ${reason ? dangerBox(`<strong>Reason given</strong><br />${esc(reason)}`) : ''}
+        ${paragraph('If your research purpose or institutional backing changes, you are welcome to apply again with the new details.')}
+      `,
+    }),
+  };
+}
+
+function researchApplicationMoreInfo({ fullName, reason }) {
+  return {
+    subject: `More information needed — ${brand.name} research application`,
+    html: baseTemplate({
+      title: 'More information needed',
+      eyebrow: 'Action needed',
+      preheader: 'We need a little more before we can decide',
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede('Your application is still open. Before we can decide, we need a little more from you.')}
+        ${warningBox(`<strong>What we need</strong><br />${reason ? esc(reason) : 'Please review your application and supply the missing details.'}`)}
+        ${button('Update your application', `${publicAppUrl}/researcher/application`)}
+      `,
+    }),
+  };
+}
+
+function researchAccessDecision({ fullName, requestNo, decision, datasets = [], reason, expiresAt }) {
+  const approved = decision === 'approved' || decision === 'partially_approved';
+  const partial = decision === 'partially_approved';
+  return {
+    subject: approved
+      ? `Data access ${partial ? 'partly ' : ''}approved — ${requestNo}`
+      : `Data access request ${requestNo} was not approved`,
+    html: baseTemplate({
+      title: 'Data access decision',
+      eyebrow: approved ? 'Approved' : 'Decision',
+      preheader: `Request ${requestNo} has been reviewed`,
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede(
+          approved
+            ? `Request <strong>${esc(requestNo)}</strong> has been ${partial ? '<strong>partly</strong> approved' : 'approved'}.`
+            : `Request <strong>${esc(requestNo)}</strong> was not approved.`,
+        )}
+        ${datasets.length
+          ? detailTable([
+            { label: approved ? 'Datasets granted' : 'Datasets requested', value: datasets.map(esc).join('<br />') },
+            expiresAt ? { label: 'Access expires', value: fmtDate(expiresAt) } : null,
+          ])
+          : ''}
+        ${reason ? (approved ? infoBox(`<strong>Note from the reviewer</strong><br />${esc(reason)}`) : dangerBox(`<strong>Reason given</strong><br />${esc(reason)}`)) : ''}
+        ${approved ? button('Build a query', `${publicAppUrl}/researcher/query`) : ''}
+        ${approved && partial ? paragraph('Datasets not listed above remain closed. You can request them again with more detail on how they would be used.') : ''}
+      `,
+    }),
+  };
+}
+
+function researchAccessRevoked({ fullName, datasetName, reason }) {
+  return {
+    subject: `Data access withdrawn — ${datasetName}`,
+    html: baseTemplate({
+      title: 'Data access withdrawn',
+      eyebrow: 'Access change',
+      preheader: `Your access to ${datasetName} has ended`,
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede(`Your access to <strong>${esc(datasetName)}</strong> has been withdrawn.`)}
+        ${reason ? warningBox(`<strong>Reason given</strong><br />${esc(reason)}`) : ''}
+        ${paragraph('Results you already downloaded remain yours to use under the terms you accepted. New queries against this dataset will be refused until access is granted again.')}
+      `,
+    }),
+  };
+}
+
+function researchPaymentReceived({ fullName, invoiceNo, amountNgn, records, queryNo, reference }) {
+  return {
+    subject: `Receipt — ${invoiceNo}`,
+    html: baseTemplate({
+      title: 'Payment received',
+      eyebrow: 'Receipt',
+      preheader: `We have received ${naira(amountNgn)} for ${invoiceNo}`,
+      bodyHtml: `
+        ${heading('Payment received')}
+        ${lede(`Thank you, ${esc(fullName) || 'there'}. Your payment has been verified with the payment provider and your query is ready to run.`)}
+        ${detailTable([
+          { label: 'Invoice', value: esc(invoiceNo) },
+          queryNo ? { label: 'Query', value: esc(queryNo) } : null,
+          records ? { label: 'Billable records', value: Number(records).toLocaleString('en-NG') } : null,
+          { label: 'Amount paid', value: naira(amountNgn) },
+          // Plain monospace, not `code()`: that helper is the OTP treatment
+          // — 19px and letter-spaced — which turns a payment reference into
+          // the loudest thing on a receipt.
+          reference
+            ? { label: 'Provider reference', value: `<span style="font-family:ui-monospace,'SF Mono','Courier New',monospace;font-size:13px;">${esc(reference)}</span>` }
+            : null,
+        ])}
+        ${button('Run your query', `${publicAppUrl}/researcher/billing`)}
+        ${paragraph('Keep this email as your receipt. A record of the payment is also held against the invoice in your billing history.')}
+      `,
+    }),
+  };
+}
+
+function researchQueryCompleted({ fullName, queryNo, rowCount, datasetName }) {
+  return {
+    subject: `Results ready — ${queryNo}`,
+    html: baseTemplate({
+      title: 'Query results ready',
+      eyebrow: 'Results ready',
+      preheader: `${queryNo} returned ${Number(rowCount || 0).toLocaleString('en-NG')} rows`,
+      bodyHtml: `
+        ${heading(`Your results are ready${fullName ? `, ${esc(fullName)}` : ''}`)}
+        ${lede(`Query <strong>${esc(queryNo)}</strong>${datasetName ? ` against ${esc(datasetName)}` : ''} has finished.`)}
+        ${detailTable([
+          { label: 'Query', value: esc(queryNo) },
+          { label: 'Rows returned', value: Number(rowCount || 0).toLocaleString('en-NG') },
+        ])}
+        ${button('View the results', `${publicAppUrl}/researcher/query`)}
+        ${infoBox('Each result carries its source, period, last update and completeness. Please read those alongside the numbers — figures that are self-reported are labelled as such and are not independently verified.')}
+      `,
+    }),
+  };
+}
+
+function researchQueryFailed({ fullName, queryNo, reason }) {
+  return {
+    subject: `Query ${queryNo} could not be completed`,
+    html: baseTemplate({
+      title: 'Query could not be completed',
+      eyebrow: 'Attention',
+      preheader: `${queryNo} did not finish`,
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede(`Query <strong>${esc(queryNo)}</strong> did not complete.`)}
+        ${dangerBox(`<strong>What happened</strong><br />${reason ? esc(reason) : 'The query stopped before any results were produced.'}`)}
+        ${paragraph('You have not been charged again for this attempt. Records you have already paid for stay paid for, so re-running the same query will not bill you twice.')}
+        ${button('Open the query', `${publicAppUrl}/researcher/query`)}
+      `,
+    }),
+  };
+}
+
+function researchTermsUpdated({ fullName, version }) {
+  return {
+    subject: `Updated data-use terms — ${brand.name} research`,
+    html: baseTemplate({
+      title: 'Updated data-use terms',
+      eyebrow: 'Action needed',
+      preheader: 'Accept the new terms to continue running queries',
+      bodyHtml: `
+        ${heading(`Hello ${esc(fullName) || 'there'}`)}
+        ${lede(`A new version of the research data-use terms${version ? ` (<strong>${esc(version)}</strong>)` : ''} has been published.`)}
+        ${warningBox('Queries and exports are paused until the new version is accepted. Your existing dataset grants are unaffected.')}
+        ${button('Read and accept', `${publicAppUrl}/researcher/terms`)}
+      `,
+    }),
+  };
+}
+
 module.exports = {
   otp,
   agentApplicationSubmitted,
@@ -473,4 +697,14 @@ module.exports = {
   cashPurchaseDecision,
   changeRequestDecision,
   yieldVerificationDecision,
+  researchApplicationSubmitted,
+  researchApplicationApproved,
+  researchApplicationRejected,
+  researchApplicationMoreInfo,
+  researchAccessDecision,
+  researchAccessRevoked,
+  researchPaymentReceived,
+  researchQueryCompleted,
+  researchQueryFailed,
+  researchTermsUpdated,
 };

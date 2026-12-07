@@ -26,6 +26,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const v = require('../validators/domain');
 const ctrl = require('../controllers/researcher.controller');
 const query = require('../controllers/researcher.query.controller');
+const notifications = require('../controllers/notifications.controller');
 
 const router = express.Router();
 
@@ -64,8 +65,24 @@ router.post('/queries/:queryId/run', ...approved, requireParamUuid('queryId'), a
 router.get('/queries/:queryId/results', ...approved, requireParamUuid('queryId'), asyncHandler(query.queryResults));
 router.get('/queries/:queryId/export', ...approved, requireParamUuid('queryId'), validate(v.researchExportQuery, 'query'), asyncHandler(query.exportQuery));
 
+// --- Exports & downloads. The history of what left the platform.
+router.get('/exports', ...approved, validate(v.listQuery, 'query'), asyncHandler(query.listExports));
+
 // --- Billing.
 router.get('/invoices', ...approved, validate(v.listQuery, 'query'), asyncHandler(query.listInvoices));
 router.post('/invoices/:invoiceId/verify', ...approved, requireParamUuid('invoiceId'), asyncHandler(query.verifyPayment));
+
+// --- Notifications. The shared controller, scoped to the signed-in user
+// --- by `user_id` exactly as it is for agents, partners and admins.
+// --- Reachable BEFORE approval, deliberately: the decision on the
+// --- application is itself one of these notifications.
+router.get('/notifications', requireResearcher, validate(v.listQuery, 'query'), asyncHandler(notifications.list));
+router.get('/notifications/unread-count', requireResearcher, asyncHandler(notifications.unreadCount));
+router.patch('/notifications/:notificationId/read', requireResearcher, requireParamUuid('notificationId'), asyncHandler(notifications.markRead));
+router.patch('/notifications/read-all', requireResearcher, asyncHandler(notifications.markAllRead));
+
+// --- Profile & support.
+router.get('/support', requireResearcher, asyncHandler(ctrl.supportContact));
+router.patch('/profile', requireResearcher, validate(v.researcherProfileUpdate), asyncHandler(ctrl.updateOwnProfile));
 
 module.exports = router;

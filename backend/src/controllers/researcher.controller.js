@@ -25,6 +25,7 @@ const { ok, created, paginated, badRequest, notFound, conflict } = require('../u
 const { parsePagination } = require('../utils/pagination');
 const { logActivity } = require('../utils/activity');
 const { requestContext } = require('../services/audit/context');
+const notify = require('../services/research/notify');
 const {
   datasetByCode,
   selectableFields,
@@ -133,6 +134,13 @@ async function saveApplication(req, res) {
       .single();
     if (ins.error) throw ins.error;
     row = ins.data;
+  }
+
+  // Only on submit. Saving a draft is not an event anyone needs an email
+  // about, and a researcher who saves eight times should get one
+  // acknowledgement, not eight.
+  if (b.submit) {
+    await notify.applicationSubmitted(row.id);
   }
 
   await logActivity({
@@ -465,8 +473,103 @@ async function withdrawAccessRequest(req, res) {
   return ok(res, data);
 }
 
+/* ────────────────────────────────────── profile & support */
+
+/*
+ * The brief's section 17: "Manage permitted profile details, institution
+ * and password; provide support contact."
+ *
+ * PERMITTED is the operative word. An approved researcher may correct
+ * how to reach them and who they work for. They may NOT edit the
+ * research title, objective or intended use from here, because those
+ * three fields are what the approval was granted against — changing them
+ * silently would turn an approved purpose into a different one with the
+ * approval still attached. Changing those means a new application, which
+ * `saveApplication` already handles and which goes back to a reviewer.
+ *
+ * The password is changed through the shared auth endpoint, which already
+ * does the strength check and the re-authentication; duplicating it here
+ * would mean two places to keep correct.
+ */
+async function updateOwnProfile(req, res) {
+  const sb = supabaseAdmin();
+  const b = req.body;
+
+  const current = await sb
+    .from('researcher_profiles')
+    .select('*')
+    .eq('user_id', req.user.userId)
+    .maybeSingle();
+  if (current.error) throw current.error;
+  if (!current.data) return notFound(res, 'No researcher profile yet.');
+
+  const patch = { updated_at: new Date().toISOString() };
+  if (b.institution !== undefined) patch.institution = b.institution;
+  if (b.department !== undefined) patch.department = b.department || null;
+  if (b.designation !== undefined) patch.designation = b.designation || null;
+  if (b.country !== undefined) patch.country = b.country;
+
+  let row = current.data;
+  if (Object.keys(patch).length > 1) {
+    const upd = await sb
+      .from('researcher_profiles')
+      .update(patch)
+      .eq('id', current.data.id)
+      .select('*')
+      .single();
+    if (upd.error) throw upd.error;
+    row = upd.data;
+  }
+
+  if (b.fullName !== undefined || b.phone !== undefined) {
+    const profilePatch = { updated_at: new Date().toISOString() };
+    if (b.fullName !== undefined) profilePatch.full_name = b.fullName;
+    if (b.phone !== undefined) profilePatch.phone = b.phone || null;
+    const p = await sb.from('profiles').update(profilePatch).eq('user_id', req.user.userId);
+    if (p.error) throw p.error;
+  }
+
+  await logActivity({
+    actor: req.user,
+    action: 'researcher_profile_updated',
+    entityType: 'researcher_profile',
+    entityId: row.id,
+    before: { institution: current.data.institution, department: current.data.department },
+    after: { institution: row.institution, department: row.department },
+    req,
+  });
+
+  const account = await sb
+    .from('profiles')
+    .select('full_name, email, phone, status')
+    .eq('user_id', req.user.userId)
+    .maybeSingle();
+  return ok(res, { profile: row, account: account.data || null });
+}
+
+/**
+ * Who to contact for help. Read from settings rather than hard-coded, so
+ * it is changed in the admin screen instead of in a deploy.
+ */
+async function supportContact(req, res) {
+  const sb = supabaseAdmin();
+  const { data, error } = await sb
+    .from('platform_settings')
+    .select('key, value')
+    .in('key', ['research.support_email', 'research.support_phone']);
+  if (error) throw error;
+
+  const byKey = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+  return ok(res, {
+    email: byKey['research.support_email'] || null,
+    phone: byKey['research.support_phone'] || null,
+  });
+}
+
 module.exports = {
   myProfile,
+  updateOwnProfile,
+  supportContact,
   saveApplication,
   getTerms,
   acceptTerms,

@@ -38,6 +38,19 @@ const logger = require('../utils/logger');
 const config = require('../config');
 const paystack = require('../services/payments/paystack');
 const { datasetByCode, billsPerFarmer } = require('../services/research/catalogue');
+const { buildWorkbook } = require('../services/export/xlsx');
+const notify = require('../services/research/notify');
+
+/*
+ * The formats a researcher may ask for.
+ *
+ * Pinned to what `research_exports.format` accepts (migration 029). A
+ * format accepted here but refused by that CHECK would 500 AFTER the
+ * permission re-check passed and BEFORE the export was logged — an
+ * unlogged download, which is the one outcome the audit requirement
+ * exists to prevent.
+ */
+const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf', 'json'];
 const {
   QueryRefused,
   authorise,
@@ -323,12 +336,16 @@ async function settleInvoice(sb, invoice, actor) {
     return { invoice: fresh.data, changed: false };
   }
 
+  let queryNo = null;
   if (invoice.query_id) {
-    await sb
+    const q = await sb
       .from('research_queries')
       .update({ status: 'paid', updated_at: new Date().toISOString() })
       .eq('id', invoice.query_id)
-      .eq('status', 'awaiting_payment');
+      .eq('status', 'awaiting_payment')
+      .select('query_no')
+      .maybeSingle();
+    queryNo = q.data?.query_no || null;
   }
 
   await logActivity({
@@ -337,6 +354,18 @@ async function settleInvoice(sb, invoice, actor) {
     entityType: 'research_invoice',
     entityId: invoice.id,
     metadata: { invoiceNo: invoice.invoice_no, amount: result.amountNaira, channel: result.channel },
+  });
+
+  // Inside the `changed` branch, so a webhook and a browser callback that
+  // arrive together produce one receipt rather than two. The guarded
+  // update above is what makes that true: only one of them gets a row
+  // back, and only that one reaches this line.
+  await notify.paymentReceived(invoice.researcher_id, {
+    invoiceNo: upd.data.invoice_no,
+    amountNgn: result.amountNaira,
+    records: upd.data.billable_records,
+    queryNo: queryNo || null,
+    reference: result.reference || upd.data.provider_reference || null,
   });
 
   return { invoice: upd.data, changed: true };
@@ -443,6 +472,10 @@ async function runQuery(req, res) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', query.id);
+    await notify.queryFailed(req.researcher.id, {
+      queryNo: query.query_no,
+      reason: err.message,
+    });
     return refuse(res, err);
   }
   const { datasetRow, ds, spec } = prepared;
@@ -463,6 +496,13 @@ async function runQuery(req, res) {
       })
       .eq('id', query.id);
     logger.error({ err: err.message, query: query.query_no }, 'research query failed');
+    // The researcher is told it stopped, but NOT why: the underlying error
+    // is a database message, and a database message is not something to
+    // mail outside the building.
+    await notify.queryFailed(req.researcher.id, {
+      queryNo: query.query_no,
+      reason: 'The query stopped before any results were produced. Heabron has been notified.',
+    });
     throw err;
   }
 
@@ -503,6 +543,12 @@ async function runQuery(req, res) {
     .select('*')
     .single();
   if (done.error) throw done.error;
+
+  await notify.queryCompleted(req.researcher.id, {
+    queryNo: query.query_no,
+    rowCount: result.rows.length,
+    datasetName: datasetRow.name,
+  });
 
   await logActivity({
     actor: req.user,
@@ -596,8 +642,8 @@ async function listInvoices(req, res) {
 async function exportQuery(req, res) {
   const sb = supabaseAdmin();
   const format = (req.query.format || 'csv').toLowerCase();
-  if (!['csv', 'json'].includes(format)) {
-    return badRequest(res, 'Export format must be csv or json.');
+  if (!EXPORT_FORMATS.includes(format)) {
+    return badRequest(res, `Export format must be one of: ${EXPORT_FORMATS.join(', ')}.`);
   }
 
   const q = await sb
@@ -638,14 +684,73 @@ async function exportQuery(req, res) {
     req,
   });
 
+  const prov = provenance(datasetRow, ds, spec);
+
+  // `json` and `pdf` return data rather than a file.
+  //
+  // `pdf` is the brief's "PDF summary export". The document is rendered in
+  // the browser, which is how this codebase already produces the credit
+  // report PDF, and for the same reason: a PDF engine on a serverless
+  // function is megabytes of dependency to lay out one page. What matters
+  // for the brief is that the permission re-check and the export log
+  // happen HERE, on the server, before the browser is handed anything —
+  // and they have, above.
   if (format === 'json') {
-    return ok(res, { result, provenance: provenance(datasetRow, ds, spec) });
+    return ok(res, { result, provenance: prov });
+  }
+  if (format === 'pdf') {
+    return ok(res, {
+      summary: {
+        queryNo: q.data.query_no,
+        dataset: datasetRow.name,
+        aggregation: spec.aggregation,
+        rowCount: result.rows.length,
+        runAt: q.data.executed_at || q.data.updated_at || null,
+      },
+      result,
+      provenance: prov,
+    });
+  }
+
+  if (format === 'xlsx') {
+    const book = buildWorkbook({
+      sheetName: q.data.query_no || 'Results',
+      rows: result.rows,
+    });
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${q.data.query_no}.xlsx"`);
+    // Buffers must be sent with an explicit length; without it Express
+    // chunks the response and some clients save a truncated workbook.
+    res.setHeader('Content-Length', book.length);
+    return res.send(book);
   }
 
   const csv = toCsv(result.rows);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${q.data.query_no}.csv"`);
   return res.send(csv);
+}
+
+/**
+ * The researcher's own export history — the brief's "Exports & Downloads".
+ *
+ * Reads the same rows the admin audit reads, scoped to the signed-in
+ * researcher, so what they see and what oversight sees cannot drift apart.
+ */
+async function listExports(req, res) {
+  const sb = supabaseAdmin();
+  const { page, pageSize, from, to } = parsePagination(req.query);
+  const { data, count, error } = await sb
+    .from('research_exports')
+    .select('*, research_queries(query_no, dataset_id, research_datasets(name))', { count: 'exact' })
+    .eq('researcher_id', req.researcher.id)
+    .order('created_at', { ascending: false })
+    .range(from, to);
+  if (error) throw error;
+  return paginated(res, data || [], { page, pageSize, total: count || 0 });
 }
 
 /** Minimal RFC 4180 writer — no dependency for four lines of logic. */
@@ -670,6 +775,7 @@ module.exports = {
   listQueries,
   listInvoices,
   exportQuery,
+  listExports,
   settleInvoice,
   toCsv,
   datasetByCode,

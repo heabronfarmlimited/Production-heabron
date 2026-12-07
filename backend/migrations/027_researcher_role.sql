@@ -8,7 +8,16 @@
 -- pasted file as one transaction — so a COMMIT in the middle of a file
 -- creates no boundary. 022 and 026 are split for the same reason.
 --
--- 028 creates the researcher tables, several of which reference the label.
+-- 028 creates the researcher tables. It does NOT name the label anywhere,
+-- so the two files were tested merged and PostgreSQL accepted them — the
+-- split here is defensive, not currently load-bearing. It stays split
+-- because the first line of 028 that compares a role against 'researcher'
+-- would otherwise fail with 55P04, and that line is far likelier to be
+-- added by a later change than this header is to be re-read.
+--
+-- The first USE of the label is at runtime: the signup path writes
+-- role = 'researcher' onto a profile, which is a separate transaction
+-- however these files are run.
 --
 -- WHY A ROLE AND NOT AN ORG TYPE
 --

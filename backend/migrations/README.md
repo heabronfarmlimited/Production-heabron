@@ -32,6 +32,9 @@ prints `NOTICE ... already exists, skipping`.
 | `024_processor_lpo.sql` | Purchase orders, collections and payments for aggregators | SQL Editor |
 | `025_partner_messages.sql` | A partner reaching a farmer through their field agent | SQL Editor |
 | `026_supplier_failed_delivery_rules.sql` | The constraint and index that use `failed_delivery` | SQL Editor — **after 022** |
+| `027_researcher_role.sql` | Adds the `researcher` role | SQL Editor — **then run 028** |
+| `028_researcher_portal.sql` | The researcher portal: applications, terms, catalogue, access grants, queries, invoices, exports | SQL Editor — **after 027** |
+| `029_researcher_notifications.sql` | Researcher notification types, the `json` export format and the support contact | SQL Editor |
 
 ### Why 022 and 026 are two files
 
@@ -94,3 +97,21 @@ readable anyway.
 `npm test` enforces this: the check *"storage: every bucket the code writes to
 is created by the schema"* asserts that every bucket an upload kind targets
 exists and that its public flag matches.
+
+## Checking the whole chain before you paste anything
+
+```bash
+cd backend
+PGHOST=127.0.0.1 PGPORT=5433 ./scripts/check-migration-chain.sh
+```
+
+It needs a local PostgreSQL. It applies every file above in order to a
+throwaway database **the way the Supabase editor does** — stripping each
+file's own `BEGIN`/`COMMIT` and wrapping the whole file in one transaction
+— and reports each file's real exit code.
+
+That last detail is the point. `psql` honours an embedded `COMMIT`, so a
+file that adds an enum label and then uses it passes under plain `psql` and
+fails in the editor with `55P04: unsafe use of new value`. Merging 026 back
+into 022 and running this script reproduces that error exactly, which is how
+the split was verified.

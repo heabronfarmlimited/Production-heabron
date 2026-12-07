@@ -23,6 +23,7 @@ const { parsePagination } = require('../utils/pagination');
 const { logActivity, changedFields } = require('../utils/activity');
 const { DATASETS, selectableFields, datasetByCode } = require('../services/research/catalogue');
 const { settleInvoice } = require('./researcher.query.controller');
+const notify = require('../services/research/notify');
 
 /* ──────────────────────────────────────────────── pricing */
 
@@ -235,6 +236,11 @@ async function decideApplication(req, res) {
       .eq('status', 'active');
   }
 
+  // After the decision is recorded, never before: a researcher told they
+  // are approved by an email that raced the write would open a portal that
+  // still refuses them.
+  await notify.applicationDecided(upd.data.id, { status: decision, reason });
+
   const diff = changedFields(before.data, upd.data);
   await logActivity({
     actor: req.user,
@@ -293,6 +299,10 @@ async function decideAccessRequest(req, res) {
   }
 
   const now = new Date().toISOString();
+  // Collected as the grants are written, so the researcher's email names
+  // what they actually got rather than what they asked for — the two are
+  // different on every partial approval.
+  const grantedNames = [];
 
   if (decision === 'approved' || decision === 'partially_approved') {
     if (!Array.isArray(grants) || grants.length === 0) {
@@ -345,6 +355,7 @@ async function decideAccessRequest(req, res) {
         .select('id')
         .single();
       if (up.error) throw up.error;
+      grantedNames.push(d.data.name);
     }
   }
 
@@ -361,6 +372,14 @@ async function decideAccessRequest(req, res) {
     .select('*')
     .single();
   if (upd.error) throw upd.error;
+
+  await notify.accessDecided(upd.data.researcher_id, {
+    requestNo: upd.data.request_no,
+    decision,
+    datasets: grantedNames,
+    reason,
+    expiresAt: (grants || []).map((g) => g.expiresAt).find(Boolean) || null,
+  });
 
   await logActivity({
     actor: req.user,
@@ -406,10 +425,19 @@ async function revokeGrant(req, res) {
     })
     .eq('id', req.params.grantId)
     .neq('status', 'revoked')
-    .select('*')
+    // The dataset name comes back with the update so the researcher's
+    // email can say WHICH access ended. "Your access has been withdrawn"
+    // with no subject is the kind of notice that generates a support
+    // ticket rather than answering one.
+    .select('*, research_datasets(name)')
     .maybeSingle();
   if (error) throw error;
   if (!data) return conflict(res, 'That grant is already revoked.');
+
+  await notify.accessRevoked(data.researcher_id, {
+    datasetName: data.research_datasets?.name || 'a dataset',
+    reason: req.body.reason,
+  });
 
   await logActivity({
     actor: req.user,
@@ -610,6 +638,10 @@ async function publishTerms(req, res) {
     .select('*')
     .single();
   if (error) throw error;
+
+  // Every approved researcher is paused until they accept this, so every
+  // approved researcher is told.
+  await notify.termsPublished({ version });
 
   await logActivity({
     actor: req.user,

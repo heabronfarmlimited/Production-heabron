@@ -496,6 +496,102 @@
       '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
       '403': { description: Not permitted }
 
+/researcher/exports:
+  get:
+    tags: [Researcher]
+    summary: Every file this researcher has downloaded
+    description: >
+      The brief's "Exports & Downloads". Reads the same `research_exports`
+      rows the admin audit reads, scoped to the signed-in researcher, so what
+      the researcher sees and what oversight sees cannot drift apart.
+    parameters:
+      - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+      - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not an approved researcher }
+
+/researcher/notifications:
+  get:
+    tags: [Researcher]
+    summary: Notifications for the signed-in researcher
+    description: >
+      Application decisions, requests for more information, access approvals,
+      payment confirmations and query updates. Reachable BEFORE approval,
+      deliberately — the decision on the application is itself one of these.
+      Email carries the same events; this project sends no SMS.
+    parameters:
+      - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+      - { in: query, name: pageSize, schema: { type: integer, minimum: 1 } }
+      - { in: query, name: unread, schema: { type: string, enum: ['true'] } }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not a researcher }
+
+/researcher/notifications/unread-count:
+  get:
+    tags: [Researcher]
+    summary: How many notifications are unread
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not a researcher }
+
+/researcher/notifications/{notificationId}/read:
+  patch:
+    tags: [Researcher]
+    summary: Mark one notification read
+    parameters:
+      - { in: path, name: notificationId, required: true, schema: { type: string, format: uuid } }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { description: Not found, or not this researcher's }
+
+/researcher/notifications/read-all:
+  patch:
+    tags: [Researcher]
+    summary: Mark every notification read
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not a researcher }
+
+/researcher/profile:
+  patch:
+    tags: [Researcher]
+    summary: Update permitted profile details
+    description: >
+      Name, phone, institution, department, designation and country. The
+      research title, objective and intended use are NOT editable here: the
+      approval was granted against those three, so changing them without
+      review would leave an approved grant attached to a purpose nobody
+      approved. Changing them means re-applying. The password is changed
+      through the shared auth endpoint.
+    requestBody:
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              fullName: { type: string }
+              phone: { type: string, nullable: true }
+              institution: { type: string }
+              department: { type: string, nullable: true }
+              designation: { type: string, nullable: true }
+              country: { type: string }
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '404': { description: No researcher profile yet }
+
+/researcher/support:
+  get:
+    tags: [Researcher]
+    summary: Who to contact for help
+    description: >
+      Read from platform settings rather than hard-coded, so it is changed in
+      the admin screen instead of in a deploy.
+    responses:
+      '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SuccessEnvelope' } } } }
+      '403': { description: Not a researcher }
+
 /webhooks/paystack:
   post:
     tags: [Webhooks]

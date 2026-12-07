@@ -1,6 +1,6 @@
 -- 028 — the researcher portal
 --
--- RUN 027 FIRST. This file uses the 'researcher' role label it adds.
+-- RUN 027 FIRST — it adds the 'researcher' label this subsystem needs.
 --
 -- A researcher registers from the public entry page, is reviewed by an
 -- administrator, accepts terms, discovers what data exists, asks for

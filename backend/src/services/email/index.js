@@ -147,6 +147,18 @@ const sendCashPurchaseDecision = makeSender(templates.cashPurchaseDecision, 'cas
 const sendChangeRequestDecision = makeSender(templates.changeRequestDecision, 'change_request_decision');
 const sendYieldVerificationDecision = makeSender(templates.yieldVerificationDecision, 'yield_verification_decision');
 
+// --- Researcher portal. Email only; this project sends no SMS. -------------
+const sendResearchApplicationSubmitted = makeSender(templates.researchApplicationSubmitted, 'research_application_submitted');
+const sendResearchApplicationApproved = makeSender(templates.researchApplicationApproved, 'research_application_approved');
+const sendResearchApplicationRejected = makeSender(templates.researchApplicationRejected, 'research_application_rejected');
+const sendResearchApplicationMoreInfo = makeSender(templates.researchApplicationMoreInfo, 'research_application_more_info');
+const sendResearchAccessDecision = makeSender(templates.researchAccessDecision, 'research_access_decision');
+const sendResearchAccessRevoked = makeSender(templates.researchAccessRevoked, 'research_access_revoked');
+const sendResearchPaymentReceived = makeSender(templates.researchPaymentReceived, 'research_payment_received');
+const sendResearchQueryCompleted = makeSender(templates.researchQueryCompleted, 'research_query_completed');
+const sendResearchQueryFailed = makeSender(templates.researchQueryFailed, 'research_query_failed');
+const sendResearchTermsUpdated = makeSender(templates.researchTermsUpdated, 'research_terms_updated');
+
 /**
  * Non-throwing wrapper. RETURNS A PROMISE — await it.
  *
@@ -210,5 +222,15 @@ module.exports = {
   sendCashPurchaseDecision,
   sendChangeRequestDecision,
   sendYieldVerificationDecision,
+  sendResearchApplicationSubmitted,
+  sendResearchApplicationApproved,
+  sendResearchApplicationRejected,
+  sendResearchApplicationMoreInfo,
+  sendResearchAccessDecision,
+  sendResearchAccessRevoked,
+  sendResearchPaymentReceived,
+  sendResearchQueryCompleted,
+  sendResearchQueryFailed,
+  sendResearchTermsUpdated,
   safe,
 };

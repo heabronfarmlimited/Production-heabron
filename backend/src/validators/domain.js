@@ -1267,8 +1267,27 @@ const researchCatalogueQuery = Joi.object({
   accessClass: Joi.string().valid(...ENUM_LABELS.research_access_class).empty('').optional(),
 });
 
+/*
+ * What a researcher may change about themselves after approval.
+ *
+ * Deliberately NOT here: research_title, research_objective,
+ * intended_use. The approval was granted against those three, so editing
+ * them without review would leave an approved grant attached to a purpose
+ * nobody approved. Changing them means re-applying.
+ */
+const researcherProfileUpdate = Joi.object({
+  fullName: Joi.string().trim().min(2).max(120),
+  phone: Joi.string().trim().allow('', null).max(20),
+  institution: Joi.string().trim().min(2).max(200),
+  department: Joi.string().trim().allow('', null).max(160),
+  designation: Joi.string().trim().allow('', null).max(120),
+  country: Joi.string().trim().min(2).max(80),
+}).min(1);
+
 const researchExportQuery = Joi.object({
-  format: Joi.string().valid('csv', 'json').default('csv'),
+  // Kept in step with EXPORT_FORMATS in researcher.query.controller.js and
+  // with the CHECK on research_exports.format (migration 029).
+  format: Joi.string().valid('csv', 'xlsx', 'pdf', 'json').default('csv'),
 });
 
 const createPartnerMessage = Joi.object({
@@ -1440,6 +1459,7 @@ module.exports = {
   settleInstitutionalBody,
   researchCatalogueQuery,
   researchExportQuery,
+  researcherProfileUpdate,
   createPartnerMessage,
   deliverPartnerMessage,
   agentInboxQuery,
